@@ -1200,5 +1200,21 @@
 {"id":1199,"at":"2026-11-30T06:00:15.244976+00:00","game":"digimon","action":"New Alt Art","card_id":"ST26-04_P1","set_code":"ST26","details":"Sekkamon · U · Alt Art 1","source":"Bandai"},
 {"id":1200,"at":"2026-11-30T06:00:15.244976+00:00","game":"digimon","action":"New Alt Art","card_id":"ST26-05_P1","set_code":"ST26","details":"Yukinamon · SR · Alt Art 1","source":"Bandai"},
 {"id":1201,"at":"2026-11-30T06:00:15.244976+00:00","game":"digimon","action":"New Alt Art","card_id":"ST26-06_P1","set_code":"ST26","details":"Valner Dragnogh · R · Alt Art 1","source":"Bandai"},
-{"id":1202,"at":"2026-11-30T06:00:15.244976+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"11 new cards, 107 new alt arts, 56 changes waiting (weekly sync)","source":"Sync #23"}
+{"id":1202,"at":"2026-11-30T06:00:15.244976+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"11 new cards, 107 new alt arts, 56 changes waiting (weekly sync)","source":"Sync #23"},
+{"id":1203,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Alt Art","card_id":"GD01-117_p3","set_code":"GD01","details":"The Witch and the Bride · R · Alt Art 3","source":"gcg-api"},
+{"id":1204,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Alt Art","card_id":"GD01-117_p4","set_code":"GD01","details":"The Witch and the Bride · R · Alt Art 4","source":"gcg-api"},
+{"id":1205,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Alt Art","card_id":"GD02-094_p2","set_code":"GD02","details":"Garrod Ran & Tiffa Adill · R · Alt Art 2","source":"gcg-api"},
+{"id":1206,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Alt Art","card_id":"GD04-049_p2","set_code":"GD04","details":"Gundam DX · LR · Alt Art 2","source":"gcg-api"},
+{"id":1207,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-069","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1208,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-070","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1209,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-071","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1210,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-072","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1211,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-073","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1212,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-074","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1213,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-075","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1214,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-076","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1215,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-077","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1216,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-078","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
+{"id":1217,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"Sync","card_id":"","set_code":"","details":"10 new cards, 4 new alt arts, 0 changes waiting (full sync)","source":"Sync #24"},
+{"id":1218,"at":"2026-12-01T07:02:40.58681+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 56 changes waiting (full sync)","source":"Sync #25"}
 ]
