@@ -109,6 +109,8 @@
 {"game":"palworld","code":"EPR","name":"Promo","set_group":"Promo","sort_order":100},
 {"game":"palworld","code":"ETD01","name":"Dawn of Palpagos Red・Blue","set_group":"Trial Deck","sort_order":20},
 {"game":"palworld","code":"ETD02","name":"Dawn of Palpagos Green・Purple","set_group":"Trial Deck","sort_order":30},
+{"game":"palworld","code":"ETD03","name":"Eternal Ascent Red・Green","set_group":"Trial Deck","sort_order":60},
+{"game":"palworld","code":"ETD04","name":"Eternal Ascent Blue・Purple","set_group":"Trial Deck","sort_order":70},
 {"game":"palworld","code":"SOUL","name":"Souls","set_group":"Soul (hidden)","sort_order":9100},
 {"game":"palworld","code":"SS01","name":"Sleeve & Card Set Vol.1","set_group":"Sleeve & Card Set","sort_order":40}
 ]

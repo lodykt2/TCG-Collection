@@ -1216,5 +1216,22 @@
 {"id":1215,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-077","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
 {"id":1216,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"New Card","card_id":"RP-078","set_code":"RP","details":"Resource · P · hidden","source":"gcg-api"},
 {"id":1217,"at":"2026-12-01T06:00:06.682593+00:00","game":"gundam","action":"Sync","card_id":"","set_code":"","details":"10 new cards, 4 new alt arts, 0 changes waiting (full sync)","source":"Sync #24"},
-{"id":1218,"at":"2026-12-01T07:02:40.58681+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 56 changes waiting (full sync)","source":"Sync #25"}
+{"id":1218,"at":"2026-12-01T07:02:40.58681+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 56 changes waiting (full sync)","source":"Sync #25"},
+{"id":1219,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Set","card_id":"","set_code":"ETD03","details":"Eternal Ascent Red・Green","source":""},
+{"id":1220,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Set","card_id":"","set_code":"ETD04","details":"Eternal Ascent Blue・Purple","source":""},
+{"id":1221,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD03-005","set_code":"ETD03","details":"Kitsun – First to Strike · TD","source":"palworldtcg.gg"},
+{"id":1222,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD03-007","set_code":"ETD03","details":"Suzaku – Inferno Manifest · TD","source":"palworldtcg.gg"},
+{"id":1223,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD03-012","set_code":"ETD03","details":"Tanzee – Max Efficiency · TD","source":"palworldtcg.gg"},
+{"id":1224,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD03-016","set_code":"ETD03","details":"Petallia – Newborn Life · TD","source":"palworldtcg.gg"},
+{"id":1225,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD03-017","set_code":"ETD03","details":"Vaelet – Spirit of Purification · TD","source":"palworldtcg.gg"},
+{"id":1226,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-001","set_code":"ETD04","details":"Pengullet – Invincible Payload? · TD","source":"palworldtcg.gg"},
+{"id":1227,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Alt Art","card_id":"ETD04-001-TSP","set_code":"ETD04","details":"Pengullet – Invincible Payload? · TSP · Parallel TSP","source":"palworldtcg.gg"},
+{"id":1228,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-004","set_code":"ETD04","details":"Pengullet – Hope Handed Down · TD","source":"palworldtcg.gg"},
+{"id":1229,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-010","set_code":"ETD04","details":"Freeze Wall · TD","source":"palworldtcg.gg"},
+{"id":1230,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-011","set_code":"ETD04","details":"Lyleen Noct – Emblem of Moonlight · TD","source":"palworldtcg.gg"},
+{"id":1231,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Alt Art","card_id":"ETD04-011-TSP","set_code":"ETD04","details":"Lyleen Noct – Emblem of Moonlight · TSP · Parallel TSP","source":"palworldtcg.gg"},
+{"id":1232,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-013","set_code":"ETD04","details":"Depresso – Heavily Caffeinated · TD","source":"palworldtcg.gg"},
+{"id":1233,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-016","set_code":"ETD04","details":"Lyleen Noct – Effortless Elegance · TD","source":"palworldtcg.gg"},
+{"id":1234,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"New Card","card_id":"ETD04-017","set_code":"ETD04","details":"Katress – The Shadow's Salve · TD","source":"palworldtcg.gg"},
+{"id":1235,"at":"2026-12-02T06:00:08.073638+00:00","game":"palworld","action":"Sync","card_id":"","set_code":"","details":"12 new cards, 2 new alt arts, 6 changes waiting (full sync)","source":"Sync #26"}
 ]
