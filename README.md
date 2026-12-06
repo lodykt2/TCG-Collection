@@ -1,6 +1,6 @@
 # Collection backup
 
-Last run: 2026-12-05T12:26:43.675Z
+Last run: 2026-12-06T12:23:03.903Z
 
 | table | rows |
 |---|---|
