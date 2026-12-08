@@ -1255,5 +1255,6 @@
 {"id":1254,"at":"2026-12-07T06:00:17.382939+00:00","game":"digimon","action":"New Card","card_id":"SD03-05","set_code":"SD3","details":"Silvamon · UNKNOWN","source":"digimoncard.io"},
 {"id":1255,"at":"2026-12-07T06:00:17.382939+00:00","game":"digimon","action":"New Card","card_id":"SD03-06","set_code":"SD3","details":"Kanata Hondo · UNKNOWN","source":"digimoncard.io"},
 {"id":1256,"at":"2026-12-07T06:00:17.382939+00:00","game":"digimon","action":"New Card","card_id":"SD03-07","set_code":"SD3","details":"Emerald Saber · C","source":"digimoncard.io"},
-{"id":1257,"at":"2026-12-07T06:00:17.382939+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"19 new cards, 0 new alt arts, 56 changes waiting (weekly sync)","source":"Sync #27"}
+{"id":1257,"at":"2026-12-07T06:00:17.382939+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"19 new cards, 0 new alt arts, 56 changes waiting (weekly sync)","source":"Sync #27"},
+{"id":1258,"at":"2026-12-08T06:00:06.047751+00:00","game":"gundam","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #28"}
 ]
