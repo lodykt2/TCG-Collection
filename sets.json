@@ -108,6 +108,7 @@
 {"game":"gundam","code":"ST14","name":"Heavy Dominion","set_group":"Starter Deck","sort_order":2014},
 {"game":"palworld","code":"EBP01","name":"Dawn of Palpagos","set_group":"Booster","sort_order":10},
 {"game":"palworld","code":"EBP02","name":"Legends Awaken","set_group":"Booster","sort_order":50},
+{"game":"palworld","code":"EBP03","name":"Eternal Ascent","set_group":"Booster","sort_order":80},
 {"game":"palworld","code":"EPR","name":"Promo","set_group":"Promo","sort_order":100},
 {"game":"palworld","code":"ETD01","name":"Dawn of Palpagos Red・Blue","set_group":"Trial Deck","sort_order":20},
 {"game":"palworld","code":"ETD02","name":"Dawn of Palpagos Green・Purple","set_group":"Trial Deck","sort_order":30},
