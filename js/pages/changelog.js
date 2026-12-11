@@ -16,7 +16,7 @@ const SECTIONS = [
   { id: "removed", label: "Removed cards", hint: "and why they were removed",  color: "#f87171", actions: ["Removed", "Excluded"] },
   { id: "owned",   label: "Newly owned",   hint: "cards you marked as owned",  color: "#60a5fa", actions: ["Owned", "Merge"] },
 ];
-const SCHEDULE = [["Mon 06:00", "Digimon (recent sets)"], ["Tue 06:00", "Gundam"], ["Wed 06:00", "Palworld"], ["1st of the month", "Digimon full check"]];
+const SCHEDULE = [["Mon 06:00", "Digimon (recent sets)"], ["Tue 06:00", "Gundam"], ["Wed 06:00", "Palworld"], ["Thu 06:00", "Riftbound"], ["1st of the month", "Digimon full check"]];
 const PREVIEW = 18;                     // cards shown per panel before "Show all"
 
 export function changelogPage() {
@@ -168,6 +168,7 @@ function title(g) {
   return plural(owned, "newly owned", "newly owned");
 }
 function reason(e) {
+  if (e.action === "Excluded" && e.source === "Excluded set") return "Why: whole set excluded — " + ((e.details || "").split(" · ").slice(1).join(" · ") || "not a printed set");
   if (e.action === "Excluded") return "Why: excluded by your override";
   if (/no longer on any source/.test(e.details || "")) return "Why: no longer listed by the source — you approved the removal";
   return "Why: " + (e.details || "removed");

@@ -120,7 +120,9 @@ export function adminPage() {
         h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Gundam"), h("span", { class: "muted small" }, "Tuesdays 06:00"),
           h("div", { class: "row wrap" }, runButton("gundam", "full", "Sync now"))),
         h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Palworld"), h("span", { class: "muted small" }, "Wednesdays 06:00"),
-          h("div", { class: "row wrap" }, runButton("palworld", "full", "Sync now")))),
+          h("div", { class: "row wrap" }, runButton("palworld", "full", "Sync now"))),
+        h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Riftbound"), h("span", { class: "muted small" }, "Thursdays 06:00"),
+          h("div", { class: "row wrap" }, runButton("riftbound", "full", "Sync now")))),
       h("div", { class: "table-wrap" }, h("table", { class: "card-table" },
         h("thead", {}, h("tr", {}, ["Run", "Game", "Type", "Started (your time)", "Result"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", {}, data.map((r) => h("tr", {},
@@ -217,7 +219,9 @@ export function adminPage() {
   // ── Set menu: which sets share a group in the set menus ──
   let menuGame = "digimon";
   async function setMenuSection() {
-    const [sets, data] = await Promise.all([loadSets(menuGame), loadGame(menuGame)]);
+    const [sets, data, excludedRes] = await Promise.all([loadSets(menuGame), loadGame(menuGame),
+      sb.from("excluded_sets").select("*").eq("game", menuGame).order("set_code")]);
+    const excluded = excludedRes.error ? [] : excludedRes.data;
     const withCards = sets.filter((s) => data.cards.some((c) => c.set === s.code && (c.visible || state.settings.showHidden)));
     const saved = (state.settings.setGroups || {})[menuGame] || {};
     const codes = { ...(saved.codes || {}) }, names = { ...(saved.names || {}) };
@@ -246,8 +250,29 @@ export function adminPage() {
         if (v && v !== autoKey(st.code)) codes[st.code] = v; else delete codes[st.code];
         drawPreview();
       });
-      return h("div", { class: "admin-row" }, h("span", { class: "mono w-id" }, st.code), h("span", { class: "grow" }, st.name), h("span", { class: "muted small" }, "group"), input);
+      const prints = data.prints.filter((p) => p.set === st.code);
+      const owned = prints.filter((p) => p.owned).length;
+      const exclude = h("button", { class: "btn btn-danger", onClick: async () => {
+        const reason = prompt("Exclude " + st.code + " · " + st.name + " from the dashboard?\n"
+          + prints.length + " prints will be removed" + (owned ? " (" + owned + " owned — saved in a restore point first)" : "")
+          + ", and the sync will skip this set from now on.\n\nReason:", "Digital-only set — not printed");
+        if (reason === null) return;
+        const { data: n, error: e } = await sb.rpc("exclude_set", { p_game: menuGame, p_set: st.code, p_reason: reason || "Not a printed set" });
+        if (e) { toast("Not done: " + explain(e), "err"); return; }
+        await refreshGame(menuGame, { fresh: true }); loadProgress().catch(() => {});
+        toast(st.code + " excluded — " + n + " prints removed"); show();
+      } }, "Exclude");
+      return h("div", { class: "admin-row" }, h("span", { class: "mono w-id" }, st.code), h("span", { class: "grow" }, st.name), h("span", { class: "muted small" }, "group"), input, exclude);
     });
+    const excludedBox = excluded.length ? h("section", { class: "panel stack-tight" },
+      h("span", { class: "eyebrow" }, "Excluded sets · the sync skips these"),
+      excluded.map((x) => h("div", { class: "admin-row" }, h("span", { class: "mono w-id" }, x.set_code), h("span", { class: "grow muted" }, x.reason),
+        h("button", { class: "btn", onClick: async () => {
+          if (!confirm("Bring " + x.set_code + " back? Its cards return at the next " + gameLabel(menuGame) + " sync.")) return;
+          const { error: e } = await sb.rpc("include_set", { p_game: menuGame, p_set: x.set_code });
+          if (e) { toast(explain(e), "err"); return; }
+          toast(x.set_code + " will return at the next sync"); show();
+        } }, "Bring back")))) : null;
 
     const save = async (value, message) => {
       try { await saveSettings({ setGroups: { ...(state.settings.setGroups || {}), [menuGame]: value } }); toast(message); show(); }
@@ -261,6 +286,7 @@ export function adminPage() {
         h("span", { class: "spacer" }),
         h("button", { class: "btn", onClick: () => save({}, "Back to automatic groups") }, "Reset to automatic"),
         h("button", { class: "btn btn-primary", onClick: () => save({ codes, names }, "Set menu saved") }, "Save")),
+      excludedBox,
       h("p", { class: "muted" }, "Sets starting with the same letters share a group automatically (BT1, BT2… → BT); a group with one set stays a single entry. "
         + "Type a different group to move a set, or leave it empty for automatic."),
       h("div", { class: "setmenu-cols" },
