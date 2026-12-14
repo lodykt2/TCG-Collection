@@ -1389,5 +1389,9 @@
 {"id":1388,"at":"2026-12-11T15:30:32.62541+00:00","game":"digimon","action":"Excluded","card_id":"SD03-04","set_code":"SD3","details":"HighElfmon · Digital-only set — not printed","source":"Excluded set"},
 {"id":1389,"at":"2026-12-11T15:30:32.62541+00:00","game":"digimon","action":"Excluded","card_id":"SD03-05","set_code":"SD3","details":"Silvamon · Digital-only set — not printed","source":"Excluded set"},
 {"id":1390,"at":"2026-12-11T15:30:32.62541+00:00","game":"digimon","action":"Excluded","card_id":"SD03-06","set_code":"SD3","details":"Kanata Hondo · Digital-only set — not printed","source":"Excluded set"},
-{"id":1391,"at":"2026-12-11T15:30:32.62541+00:00","game":"digimon","action":"Excluded","card_id":"SD03-07","set_code":"SD3","details":"Emerald Saber · Digital-only set — not printed","source":"Excluded set"}
+{"id":1391,"at":"2026-12-11T15:30:32.62541+00:00","game":"digimon","action":"Excluded","card_id":"SD03-07","set_code":"SD3","details":"Emerald Saber · Digital-only set — not printed","source":"Excluded set"},
+{"id":1392,"at":"2026-12-14T05:26:46.398853+00:00","game":"digimon","action":"New Card","card_id":"EX14-055","set_code":"EX14","details":"Beelzemon · SR","source":"digimoncard.io"},
+{"id":1393,"at":"2026-12-14T05:26:46.398853+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"1 new cards, 0 new alt arts, 52 changes waiting (weekly sync)","source":"Sync #30"},
+{"id":1394,"at":"2026-12-14T06:00:20.006057+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 52 changes waiting (weekly sync)","source":"Sync #31"},
+{"id":1395,"at":"2026-12-14T09:21:42.301323+00:00","game":"palworld","action":"Excluded","card_id":"EPR-025","set_code":"EPR","details":"Dazemu – Stride of Oblivion · Promo cards are reprints","source":"Excluded set"}
 ]
