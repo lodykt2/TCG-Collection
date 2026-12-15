@@ -1,6 +1,6 @@
 # Collection backup
 
-Last run: 2026-12-14T19:53:02.741Z
+Last run: 2026-12-15T23:38:38.485Z
 
 | table | rows |
 |---|---|
@@ -8,7 +8,7 @@ Last run: 2026-12-14T19:53:02.741Z
 | sets | 117 |
 | cards | 10899 |
 | owned | 3769 |
-| update_log | 1395 |
+| update_log | 1396 |
 | settings | 0 |
 | binders | 34 |
 | binder_sets | 85 |
