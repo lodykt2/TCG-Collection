@@ -1517,5 +1517,6 @@
 {"id":1516,"at":"2026-12-21T06:00:17.161726+00:00","game":"digimon","action":"New Alt Art","card_id":"P-254_P1","set_code":"P","details":"Matrix Conversion! · P · Alt Art 1","source":"Bandai"},
 {"id":1517,"at":"2026-12-21T06:00:17.161726+00:00","game":"digimon","action":"New Alt Art","card_id":"P-255_P1","set_code":"P","details":"Omnimon Incursion · P · Alt Art 1","source":"Bandai"},
 {"id":1518,"at":"2026-12-21T06:00:17.161726+00:00","game":"digimon","action":"New Alt Art","card_id":"P-256_P1","set_code":"P","details":"Folder Continent · P · Alt Art 1","source":"Bandai"},
-{"id":1519,"at":"2026-12-21T06:00:17.161726+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"44 new cards, 15 new alt arts, 54 changes waiting (weekly sync)","source":"Sync #34"}
+{"id":1519,"at":"2026-12-21T06:00:17.161726+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"44 new cards, 15 new alt arts, 54 changes waiting (weekly sync)","source":"Sync #34"},
+{"id":1520,"at":"2026-12-22T06:00:07.170199+00:00","game":"gundam","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #35"}
 ]
