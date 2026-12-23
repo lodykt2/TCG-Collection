@@ -5,7 +5,7 @@
 // ============================================================
 import { h, openModal, toast, fmt } from "../ui.js";
 import { cardImage } from "../images.js";
-import { sortCards, sortPrints, basePrint } from "../cards.js";
+import { sortCards, sortPrints, basePrint, isPrintShown } from "../cards.js";
 import { state, loadGame, loadSets, loadBinders } from "../store.js";
 import { layoutBinder } from "../lib/binder-layout.js";
 import { sb, explain } from "../supabase.js";
@@ -72,7 +72,7 @@ export async function openPrintWindow({ game, mode = "full", source, preselect =
     for (const c of sourceCards()) {
       if (c.collected) continue;
       selected.add(basePrint(c).id);
-      if (withAlts) for (const p of c.prints) if (!p.hidden) selected.add(p.id);
+      if (withAlts) for (const p of c.prints) if (!p.hidden && !p.upcoming) selected.add(p.id);
     }
   }
 
@@ -93,7 +93,7 @@ export async function openPrintWindow({ game, mode = "full", source, preselect =
     return h("div", { class: "pw-row" },
       h("span", { class: "pw-card" }, h("span", { class: "strong" }, c.name),
         h("span", { class: "mono muted" }, c.number + " · " + (c.rarity || "—") + " · " + (c.collected ? "collected" : "missing"))),
-      h("span", { class: "pw-prints" }, sortPrints(c.prints).filter((p) => !p.hidden || state.settings.showHidden).map(chip)));
+      h("span", { class: "pw-prints" }, sortPrints(c.prints).filter((p) => isPrintShown(p, state.settings)).map(chip)));
   }
 
   function chip(p) {

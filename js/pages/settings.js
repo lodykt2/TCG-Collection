@@ -40,7 +40,9 @@ export function settingsPage() {
         row("Open the dashboard on", "what you see first", seg([["home", "Home"], ["last", "Last game I viewed"]], s.openOn, (v) => set({ openOn: v }))),
         row("Card view", "grid of images, or the have / missing list", seg([["grid", "Grid"], ["list", "List"]], s.view, (v) => set({ view: v }))),
         row("Show hidden cards", "Gundam promos and EX cards, Palworld Souls · never counted in completion",
-          toggle(s.showHidden, (v) => set({ showHidden: v })))),
+          toggle(s.showHidden, (v) => set({ showHidden: v }))),
+        row("Show upcoming cards", "cards from sets not out yet, and new cards not on the official list yet · never counted in completion",
+          toggle(!!s.showUpcoming, (v) => set({ showUpcoming: v })))),
 
       group("Binders & printing · defaults for new binders and prints",
         row("Reading order", null, seg([["ltr", "Left → right"], ["rtl", "Right → left"]], s.readingOrder, (v) => set({ readingOrder: v }))),

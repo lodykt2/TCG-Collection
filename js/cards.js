@@ -5,7 +5,8 @@
 
 /** Number part of a card number for sorting; tokens go after the set's other cards. */
 export function numKey(number) {
-  const digits = parseInt((String(number).match(/(\d+)$/) || [0, 0])[1], 10) || 0;
+  // digits at the end, ignoring a letter suffix: BT1-010 → 10, OGN-027a → 27
+  const digits = parseInt((String(number).match(/(\d+)[A-Za-z*+]*$/) || [0, 0])[1], 10) || 0;
   return /TOKEN|^T-/i.test(number) ? 100000 + digits : digits;
 }
 
@@ -34,14 +35,26 @@ export function sortPrints(prints) {
 export const basePrint = (card) => card.prints.find((p) => p.variant === "Base") || sortPrints(card.prints)[0];
 export const shownPrint = (card) => card.ownedPrint || basePrint(card);
 
+/** Is this card on screen? Out cards always; hidden ones and upcoming ones only when Settings say so. */
+export function isShown(card, settings = {}) {
+  if (card.visible) return true;
+  return card.upcoming ? !!settings.showUpcoming : !!settings.showHidden;
+}
+/** Same for one print (art) of a card. */
+export function isPrintShown(p, settings = {}) {
+  if (p.hidden) return !!settings.showHidden;
+  return !p.upcoming || !!settings.showUpcoming;
+}
+
 /**
  * filters = { q, set, rarity, owned: "all" | "owned" | "missing" }
+ * settings: the dashboard settings (showHidden / showUpcoming)
  * Returns { list, scope } — scope ignores the owned filter, for the counters.
  */
-export function filterCards(cards, filters, { showHidden = false } = {}) {
+export function filterCards(cards, filters, settings = {}) {
   const q = (filters.q || "").trim().toLowerCase();
   const scope = cards.filter((c) =>
-    (showHidden || c.visible) &&
+    isShown(c, settings) &&
     (!filters.set || c.set === filters.set) &&
     (!filters.rarity || c.rarity === filters.rarity) &&
     (!q || c.name.toLowerCase().includes(q) || c.number.toLowerCase().includes(q) ||

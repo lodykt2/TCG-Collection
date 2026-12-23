@@ -170,6 +170,14 @@ p.empty { padding: 40px; text-align: center; color: var(--muted); }
 .print-row { display: flex; align-items: center; gap: 12px; padding: 8px; border-radius: 8px; background: var(--surface); border: 1px solid var(--line); }
 .print-row.previewing { border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
 .print-row.is-hidden { opacity: 0.7; }
+.tile.upcoming .tile-img { opacity: 0.55; }
+.date-input { width: 9.5em; }
+.pending-tabs { align-self: flex-start; }
+.w-when { min-width: 9em; text-align: right; }
+.badge.decision-approve { color: var(--ok, #3fb950); }
+.badge.decision-reject { color: var(--danger, #f85149); }
+.tile-upcoming { position: absolute; top: 6px; left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600;
+                 background: rgba(10,10,15,0.85); color: #fff; letter-spacing: 0.02em; }
 .print-thumb { width: 44px; padding: 0; border: 0; background: none; cursor: pointer; flex-shrink: 0; }
 .print-text { display: flex; flex-direction: column; flex-grow: 1; min-width: 0; }
 .print-label { font-weight: 600; }
@@ -497,3 +505,4 @@ p.empty { padding: 40px; text-align: center; color: var(--muted); }
   .settings-row .segmented { width: 100%; }
   .settings-row .segmented button { flex: 1; }
 }
+.set-name-input { flex: 1 1 220px; min-width: 160px; }

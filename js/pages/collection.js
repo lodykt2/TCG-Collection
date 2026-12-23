@@ -4,7 +4,7 @@
 // ============================================================
 import { h, fmt, pct, errorBox, toast } from "../ui.js";
 import { cardImage } from "../images.js";
-import { filterCards, sortCards, shownPrint, basePrint } from "../cards.js";
+import { filterCards, sortCards, shownPrint, basePrint, isShown } from "../cards.js";
 import { openPrintWindow } from "../components/print-window.js";
 import { openDeckList } from "../components/deck-list.js";
 import { createSetPicker, toTree } from "../components/set-picker.js";
@@ -48,7 +48,7 @@ export function collectionPage(game) {
     const setPicker = createSetPicker(toTree(groupSets(sets.filter((s) => setHasCards(s.code)), (state.settings.setGroups || {})[game])),
                                       { value: filters.set, allLabel: "All sets", onChange: (v) => { filters.set = v; apply(); } });
     const setSelect = setPicker.el;
-    const rarities = [...new Set(data.cards.filter((c) => c.visible || state.settings.showHidden).map((c) => c.rarity).filter(Boolean))].sort();
+    const rarities = [...new Set(data.cards.filter((c) => isShown(c, state.settings)).map((c) => c.rarity).filter(Boolean))].sort();
     const raritySelect = select("Rarity", [["", "All rarities"], ...rarities.map((r) => [r, r])],
                                 filters.rarity, (v) => { filters.rarity = v; apply(); });
 
@@ -86,7 +86,7 @@ export function collectionPage(game) {
     return byName;
   }
 
-  function setHasCards(code) { return data.cards.some((c) => c.set === code && (c.visible || state.settings.showHidden)); }
+  function setHasCards(code) { return data.cards.some((c) => c.set === code && isShown(c, state.settings)); }
 
   // ── printing / exporting ──
   function printFromView() {
@@ -145,7 +145,7 @@ export function collectionPage(game) {
   // ── filtering + drawing ──
   function apply() {
     sessionStorage.setItem("filters:" + game, JSON.stringify(filters));
-    const { list, scope } = filterCards(ordered(), filters, { showHidden: state.settings.showHidden });
+    const { list, scope } = filterCards(ordered(), filters, state.settings);
     visibleList = list;
     drawStats(scope);
     resultEl.textContent = fmt(list.length) + " cards";
@@ -182,16 +182,25 @@ export function collectionPage(game) {
                             stat("Missing", fmt(scope.length - have)), stat("Complete", pct(have, scope.length) + "%"));
   }
 
+  // "Upcoming · Mar 12" from the set's release date, when there is one
+  function upcomingLabel(c) {
+    const s = (sets || []).find((x) => x.code === c.set);
+    if (!s || !s.release_date) return "Upcoming";
+    const d = new Date(s.release_date + "T00:00:00");
+    return "Upcoming · " + d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
   // ── a card in the grid ──
   function tile(c) {
     const extra = c.prints.length - 1;
-    return h("button", { class: "tile" + (c.collected ? " owned" : " missing"), "data-number": c.number,
-                         "aria-label": c.number + " " + c.name + (c.collected ? ", collected" : ", missing"),
+    return h("button", { class: "tile" + (c.collected ? " owned" : " missing") + (c.upcoming ? " upcoming" : ""), "data-number": c.number,
+                         "aria-label": c.number + " " + c.name + (c.upcoming ? ", upcoming" : "") + (c.collected ? ", collected" : ", missing"),
                          onClick: () => (selecting ? togglePick(c) : drawer.open(c)) },
       h("span", { class: "tile-img-wrap" },
         cardImage(shownPrint(c), { className: "tile-img" }),
         c.collected && h("span", { class: "tile-check", "aria-hidden": "true" }, "✓"),
-        extra > 0 && h("span", { class: "tile-arts" }, "+" + extra + (extra === 1 ? " art" : " arts"))),
+        extra > 0 && h("span", { class: "tile-arts" }, "+" + extra + (extra === 1 ? " art" : " arts")),
+        c.upcoming && h("span", { class: "tile-upcoming" }, upcomingLabel(c))),
       h("span", { class: "mono muted" }, c.number + " · " + (c.rarity || "—")),
       h("span", { class: "tile-name" }, c.name));
   }
@@ -243,7 +252,7 @@ export function collectionPage(game) {
       data = latest; sorted = sortCards(data.cards, sets); latest.replaced = false;
       apply(); drawer.refresh(); return;
     }
-    const { scope } = filterCards(sorted, filters, { showHidden: state.settings.showHidden });
+    const { scope } = filterCards(sorted, filters, state.settings);
     drawStats(scope);
     for (const [number, el] of tiles) {
       const c = data.byNumber.get(number);

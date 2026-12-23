@@ -96,10 +96,10 @@ export async function loadProgress() {
 export const progressFor = (game) => state.progress.find((p) => p.game === game);
 
 // ── CARDS (a whole game in one request) ───────────────────────
-// Each print arrives as [id, number, variant, set, name, rarity, type, color, image, owned, hidden].
+// Each print arrives as [id, number, variant, set, name, rarity, type, color, image, owned, hidden, upcoming].
 // A copy is kept in this browser, so a game opens instantly; the database is then
 // checked quietly and anything that changed is updated in place.
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;      // 2: prints also say whether they are upcoming
 const pending = {};
 const editedAt = {};          // printId → when you last changed it here (a check started earlier can't undo it)
 
@@ -136,7 +136,7 @@ export function refreshGame(game, { fresh = false } = {}) {
         for (const p of current.prints) {
           const f = byId.get(p.id);
           const recentEdit = (editedAt[p.id] || 0) >= startedAt;
-          for (const k of ["owned", "hidden", "name", "rarity", "image", "variant", "type", "color"]) {
+          for (const k of ["owned", "hidden", "upcoming", "name", "rarity", "image", "variant", "type", "color"]) {
             if (k === "owned" && recentEdit) continue;      // your newer change wins
             if (p[k] !== f[k]) { p[k] = f[k]; changed = true; }
           }
@@ -155,9 +155,9 @@ export function refreshGame(game, { fresh = false } = {}) {
   return pending[game];
 }
 
-const toPrint = ([id, number, variant, set, name, rarity, type, color, image, owned, hidden]) =>
-  ({ id, number, variant, set, name, rarity, type, color, image, owned, hidden });
-const toRow = (p) => [p.id, p.number, p.variant, p.set, p.name, p.rarity, p.type, p.color, p.image, p.owned, p.hidden];
+const toPrint = ([id, number, variant, set, name, rarity, type, color, image, owned, hidden, upcoming]) =>
+  ({ id, number, variant, set, name, rarity, type, color, image, owned, hidden, upcoming: !!upcoming });
+const toRow = (p) => [p.id, p.number, p.variant, p.set, p.name, p.rarity, p.type, p.color, p.image, p.owned, p.hidden, p.upcoming];
 
 function sameCards(a, b) {
   if (a.length !== b.length) return false;
@@ -203,7 +203,8 @@ export function groupIntoCards(prints) {
 }
 
 function refreshCard(card) {
-  card.visible = card.prints.some((p) => !p.hidden);
+  card.visible = card.prints.some((p) => !p.hidden && !p.upcoming);                    // out, and counted
+  card.upcoming = !card.visible && card.prints.some((p) => !p.hidden && p.upcoming);    // not out yet
   card.collected = card.prints.some((p) => p.owned);
   card.ownedPrint = card.prints.find((p) => p.owned) || null;   // the art to show
 }
@@ -241,7 +242,7 @@ export function refreshProgressSoon() {
 // ── SETS (names and order, from the sets table) ──────────────
 export async function loadSets(game) {
   if (state.sets[game]) return state.sets[game];
-  const { data, error } = await sb.from("sets").select("code,name,set_group,sort_order").eq("game", game).order("sort_order");
+  const { data, error } = await sb.from("sets").select("code,name,set_group,sort_order,release_date,release_date_locked").eq("game", game).order("sort_order");
   if (error) throw error;
   state.sets[game] = data;
   return data;
@@ -322,7 +323,7 @@ export async function loadSetProgress({ force = false } = {}) {
 /** Changes waiting for your Approve / Reject (only readable when you're signed in). */
 export async function pendingCount() {
   if (!state.isAdmin) return 0;
-  const { data, error } = await sb.from("pending").select("id");
+  const { data, error } = await sb.from("pending").select("id").is("decision", null);
   return error ? 0 : data.length;
 }
 

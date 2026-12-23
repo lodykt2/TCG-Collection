@@ -57,11 +57,11 @@ export function createDrawer(game) {
       catch (err) { toast("Not saved: " + explain(err), "err"); }
       finally { box.disabled = !state.isAdmin; }
     });
-    return h("div", { class: "print-row" + (p === preview ? " previewing" : "") + (p.hidden ? " is-hidden" : "") },
+    return h("div", { class: "print-row" + (p === preview ? " previewing" : "") + (p.hidden || p.upcoming ? " is-hidden" : "") },
       h("button", { class: "print-thumb", "aria-label": "Show " + p.variant, onClick: () => { preview = p; draw(); } },
         cardImage(p, { className: "thumb-img" })),
       h("span", { class: "print-text" },
-        h("span", { class: "print-label" }, p.variant, p.hidden && h("span", { class: "muted" }, " · hidden")),
+        h("span", { class: "print-label" }, p.variant, p.hidden ? h("span", { class: "muted" }, " · hidden") : p.upcoming && h("span", { class: "muted" }, " · upcoming")),
         h("span", { class: "mono muted" }, p.id)),
       h("label", { class: "check" }, box));
   }

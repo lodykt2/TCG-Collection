@@ -1,5 +1,5 @@
 // ============================================================
-//  admin.js — only for you. Sections: Pending approvals, Review,
+//  admin.js — only for you. Sections: Pending approvals (Waiting / Decided), Review,
 //  Syncs, Restore points, Overrides, Add a card. Pending and Review
 //  only appear when they have something in them.
 // ============================================================
@@ -8,6 +8,9 @@ import { GAMES } from "../config.js";
 import { sb, explain } from "../supabase.js";
 import { state, refreshGame, loadProgress, loadSets, loadGame, saveSettings } from "../store.js";
 import { groupSets, autoKey } from "../lib/set-groups.js";
+import { checkImages, browserLoader } from "../lib/image-check.js";
+import { proxied } from "../images.js";
+import { createProgress } from "../components/progress.js";
 
 const FIELDS = ["Card Name", "Rarity", "Card Type", "Color", "Image URL", "Product", "Card Number", "Variant", "Set Code", "Hidden", "Exclude", "Keep"];
 const gameLabel = (id) => (GAMES.find((g) => g.id === id) || { label: id }).label;
@@ -16,7 +19,7 @@ const when = (iso) => new Date(iso).toLocaleString("en", { day: "numeric", month
 export function adminPage() {
   const root = h("main", { class: "page admin" });
   let tab = sessionStorage.getItem("admin:tab") || "";
-  let counts = { pending: 0, review: 0 };
+  let counts = { pending: 0, waiting: 0, review: 0 };
   let prefill = null;                    // card picked from Review → Overrides form
 
   const body = h("div", { class: "admin-body" });
@@ -26,16 +29,17 @@ export function adminPage() {
     tabsEl, body);
 
   async function refreshCounts() {
-    const [p, r] = await Promise.all([sb.from("pending").select("id"), sb.from("review").select("id")]);
-    counts = { pending: (p.data || []).length, review: (r.data || []).length };
+    const [p, r] = await Promise.all([sb.from("pending").select("id,decision"), sb.from("review").select("id")]);
+    const rows = p.data || [];
+    counts = { pending: rows.length, waiting: rows.filter((x) => !x.decision).length, review: (r.data || []).length };
   }
 
   function tabs() {
     const list = [
-      ["pending", "Pending approvals", counts.pending, counts.pending > 0],
+      ["pending", "Pending approvals", counts.waiting, counts.pending > 0],     // shown while anything is waiting or decided
       ["review", "Review", counts.review, counts.review > 0],
       ["syncs", "Syncs", 0, true], ["restore", "Restore points", 0, true],
-      ["overrides", "Overrides", 0, true], ["manual", "Add a card", 0, true], ["setmenu", "Set menu", 0, true],
+      ["overrides", "Overrides", 0, true], ["manual", "Add a card", 0, true], ["setmenu", "Set menu", 0, true], ["images", "Image check", 0, true],
     ].filter((t) => t[3]);
     if (!list.some((t) => t[0] === tab)) tab = list[0][0];
     tabsEl.replaceChildren(...list.map(([id, label, n]) =>
@@ -51,31 +55,86 @@ export function adminPage() {
     catch (err) { body.replaceChildren(errorBox(explain(err), show)); }
   }
 
-  // ── Pending approvals ──
+  // ── Pending approvals: Waiting (needs you) · Decided (what you chose, can be changed) ──
+  let pendTab = "waiting";
+  const dateOnly = (iso) => new Date(iso).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" });
   async function pendingSection() {
-    const { data, error } = await sb.from("pending").select("*").order("detected_at");
+    const { data, error } = await sb.from("pending").select("*").order("detected_at").limit(2000);
     if (error) throw error;
-    const rows = data.map((r) => {
-      const decide = async (d) => {
-        const { error: e } = await sb.from("pending").update({ decision: d }).eq("id", r.id);
-        if (e) { toast("Not saved: " + explain(e), "err"); return; }
-        r.decision = d; toast(d === "Approve" ? "Approved — applied at the next sync" : "Rejected — kept as it is"); show();
-      };
+    const waiting = data.filter((r) => !r.decision);
+    const decided = data.filter((r) => r.decision)
+      .sort((x, y) => String(y.decided_at || y.applied_at || "").localeCompare(String(x.decided_at || x.applied_at || "")));
+    const same = (r) => (x) => x.game === r.game && x.field === r.field && x.current_value === r.current_value && x.new_value === r.new_value;
+    const change = (r) => r.field === "Removed from source" ? r.current_value
+      : [h("span", { class: "muted" }, r.current_value || "(blank)"), " → ", h("span", {}, r.new_value)];
+    const after = () => { refreshCounts().then(show).catch(() => show()); };
+
+    const decide = async (r, d) => {
+      const { error: e } = await sb.from("pending").update({ decision: d, decided_at: new Date().toISOString() }).eq("id", r.id);
+      if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      toast((d === "Approve" ? "Approved" : "Rejected") + " — moved to Decided, applied at the next sync"); after();
+    };
+    const decideAll = async (r, d) => {
+      const n = waiting.filter(same(r)).length;
+      if (!confirm((d === "Approve" ? "Approve" : "Reject") + " all " + n + " " + gameLabel(r.game) + " changes of " + r.field + " “" + (r.current_value || "(blank)") + "” → “" + r.new_value + "”?")) return;
+      const { error: e } = await sb.from("pending").update({ decision: d, decided_at: new Date().toISOString() })
+        .match({ game: r.game, field: r.field, current_value: r.current_value, new_value: r.new_value }).is("decision", null);
+      if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      toast(n + " changes " + (d === "Approve" ? "approved" : "rejected") + " — applied at the next sync"); after();
+    };
+    const switchTo = async (r, d) => {
+      if (r.applied_at && !confirm("Change " + r.card_id + " to " + d + "? " + (d === "Reject"
+          ? "The next sync puts back “" + r.current_value + "” and keeps it." : "The next sync brings in “" + r.new_value + "” from the source."))) return;
+      const { error: e } = await sb.rpc("change_decision", { p_id: r.id, p_decision: d });
+      if (e) { toast("Not changed: " + explain(e), "err"); return; }
+      toast("Changed to " + d + " — applies at the next sync"); after();
+    };
+    const undo = async (r) => {
+      const { error: e } = await sb.from("pending").update({ decision: null, decided_at: null }).eq("id", r.id).is("applied_at", null);
+      if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      toast("Back in Waiting"); after();
+    };
+
+    const waitingRow = (r) => {
+      const alike = waiting.filter(same(r)).length;
       return h("div", { class: "admin-row" },
         h("span", { class: "strong w-game" }, gameLabel(r.game)),
         h("span", { class: "mono w-id" }, r.card_id),
-        h("span", { class: "grow" }, h("span", { class: "strong" }, r.field + ": "),
-          r.field === "Removed from source" ? r.current_value : [h("span", { class: "muted" }, r.current_value), " → ", h("span", {}, r.new_value)]),
-        r.decision ? h("span", { class: "badge" }, r.decision + "d")
-          : [h("button", { class: "btn btn-accent", onClick: () => decide("Approve") }, "Approve"),
-             h("button", { class: "btn", onClick: () => decide("Reject") }, "Reject")]);
-    });
-    const games = [...new Set(data.filter((r) => r.decision).map((r) => r.game))];
+        h("span", { class: "grow" }, h("span", { class: "strong" }, r.field + ": "), change(r)),
+        h("button", { class: "btn btn-accent", onClick: () => decide(r, "Approve") }, "Approve"),
+        h("button", { class: "btn", onClick: () => decide(r, "Reject") }, "Reject"),
+        alike > 1 && h("button", { class: "btn", title: "Same field, same old and new value", onClick: () => decideAll(r, "Approve") }, "Approve all " + alike + " like this"));
+    };
+    const decidedRow = (r) => {
+      const other = r.decision === "Approve" ? "Reject" : "Approve";
+      const removedForGood = r.field === "Removed from source" && r.decision === "Approve" && r.applied_at;
+      return h("div", { class: "admin-row" },
+        h("span", { class: "strong w-game" }, gameLabel(r.game)),
+        h("span", { class: "mono w-id" }, r.card_id),
+        h("span", { class: "grow" }, h("span", { class: "strong" }, r.field + ": "), change(r)),
+        h("span", { class: "badge decision-" + r.decision.toLowerCase() }, r.decision === "Approve" ? "Approved" : "Rejected"),
+        h("span", { class: "muted small w-when" }, r.applied_at ? "applied " + dateOnly(r.applied_at) : "applies at the next sync"),
+        removedForGood ? h("span", { class: "muted small" }, "removed — can't be undone here")
+          : h("button", { class: "btn", onClick: () => switchTo(r, other) }, "Change to " + other),
+        !r.applied_at && h("button", { class: "btn", onClick: () => undo(r) }, "Undo"));
+    };
+
+    const notApplied = [...new Set(decided.filter((r) => !r.applied_at).map((r) => r.game))];
+    const subTabs = h("div", { class: "segmented pending-tabs", role: "tablist", "aria-label": "Pending" },
+      [["waiting", "Waiting", waiting.length], ["decided", "Decided", decided.length]].map(([id, text, n]) =>
+        h("button", { type: "button", role: "tab", class: pendTab === id ? "on" : "", "aria-selected": String(pendTab === id),
+                      onClick: () => { pendTab = id; show(); } }, text + " · " + n)));
+    const list = pendTab === "waiting" ? waiting : decided.slice(0, 300);
     return h("section", { class: "stack" },
-      h("p", { class: "muted" }, "Changes the source suggested for cards you already have. Your decision is applied at the next sync."),
-      ...rows,
-      games.length > 0 && h("div", { class: "row wrap" }, h("span", { class: "muted" }, "Apply your decisions now:"),
-        games.map((g) => runButton(g, "full", "Sync " + gameLabel(g) + " now"))));
+      subTabs,
+      h("p", { class: "muted" }, pendTab === "waiting"
+        ? "Changes the source suggested for cards you already have. Corrections the official site makes itself are applied without asking."
+        : "What you chose, newest first. You can change your mind — it applies at the next sync."),
+      list.length ? list.map(pendTab === "waiting" ? waitingRow : decidedRow)
+        : h("p", { class: "muted" }, pendTab === "waiting" ? "Nothing waiting for you." : "No decisions yet."),
+      pendTab === "decided" && decided.length > 300 && h("p", { class: "muted small" }, "Showing the latest 300."),
+      notApplied.length > 0 && h("div", { class: "row wrap" }, h("span", { class: "muted" }, "Apply your decisions now:"),
+        notApplied.map((g) => runButton(g, "full", "Sync " + gameLabel(g) + " now"))));
   }
 
   // ── Review ──
@@ -158,7 +217,7 @@ export function adminPage() {
     if (error) throw error;
     const game = select(GAMES.map((g) => [g.id, g.label]), (prefill && prefill.game) || "digimon");
     const card = h("input", { class: "input slim", placeholder: "e.g. BT1-010", value: (prefill && prefill.card_id) || "", "aria-label": "Card ID" });
-    const field = select(FIELDS.map((f) => [f, f]), "Card Name");
+    const field = select(FIELDS.map((f) => [f, f]), (prefill && prefill.field) || "Card Name");
     const value = h("input", { class: "input slim", "aria-label": "Value", placeholder: "new value, or Yes / No" });
     const note = h("input", { class: "input slim", "aria-label": "Note", placeholder: "why (optional)" });
     prefill = null;
@@ -222,7 +281,7 @@ export function adminPage() {
     const [sets, data, excludedRes] = await Promise.all([loadSets(menuGame), loadGame(menuGame),
       sb.from("excluded_sets").select("*").eq("game", menuGame).order("set_code")]);
     const excluded = excludedRes.error ? [] : excludedRes.data;
-    const withCards = sets.filter((s) => data.cards.some((c) => c.set === s.code && (c.visible || state.settings.showHidden)));
+    const withCards = sets.filter((s) => data.cards.some((c) => c.set === s.code));
     const saved = (state.settings.setGroups || {})[menuGame] || {};
     const codes = { ...(saved.codes || {}) }, names = { ...(saved.names || {}) };
     const preview = h("div", { class: "panel menu-preview" });
@@ -262,7 +321,31 @@ export function adminPage() {
         await refreshGame(menuGame, { fresh: true }); loadProgress().catch(() => {});
         toast(st.code + " excluded — " + n + " prints removed"); show();
       } }, "Exclude");
-      return h("div", { class: "admin-row" }, h("span", { class: "mono w-id" }, st.code), h("span", { class: "grow" }, st.name), h("span", { class: "muted small" }, "group"), input, exclude);
+      // the set's name: saved when you press Enter or click away (the sync never overwrites it)
+      const nameBox = h("input", { class: "input slim set-name-input", value: st.name, "aria-label": "Name of set " + st.code });
+      const saveName = async () => {
+        const v = (nameBox.value || "").trim();
+        if (!v) { nameBox.value = st.name; toast("A set needs a name", "err"); return; }
+        if (v === st.name) return;
+        const { error: e } = await sb.from("sets").update({ name: v }).eq("game", menuGame).eq("code", st.code);
+        if (e) { toast("Not saved: " + explain(e), "err"); nameBox.value = st.name; return; }
+        st.name = v;                                      // the loaded copy, so every page shows the new name
+        drawPreview(); toast(st.code + " renamed to “" + v + "”");
+      };
+      nameBox.addEventListener("change", saveName);
+      nameBox.addEventListener("keydown", (ev) => { if (ev.key === "Enter") nameBox.blur(); if (ev.key === "Escape") { nameBox.value = st.name; nameBox.blur(); } });
+      // release date: cards of a set stay "upcoming" until this day. Yours wins over the sync's; empty = the sync decides.
+      const dateBox = h("input", { type: "date", class: "input slim date-input", value: st.release_date || "",
+                                   "aria-label": "Release date of " + st.code, title: st.release_date_locked ? "Set by you" : "From the sync — change it to set your own" });
+      dateBox.addEventListener("change", async () => {
+        const v = dateBox.value || null;
+        const { error: e } = await sb.from("sets").update({ release_date: v, release_date_locked: !!v }).eq("game", menuGame).eq("code", st.code);
+        if (e) { toast("Not saved: " + explain(e), "err"); dateBox.value = st.release_date || ""; return; }
+        st.release_date = v; st.release_date_locked = !!v;
+        toast(v ? st.code + " releases " + v + " — its cards follow at the next sync" : st.code + ": the sync sets the date again");
+      });
+      return h("div", { class: "admin-row" }, h("span", { class: "mono w-id" }, st.code), nameBox, h("span", { class: "muted small" }, "group"), input,
+        h("span", { class: "muted small" }, "release"), dateBox, exclude);
     });
     const excludedBox = excluded.length ? h("section", { class: "panel stack-tight" },
       h("span", { class: "eyebrow" }, "Excluded sets · the sync skips these"),
@@ -288,14 +371,72 @@ export function adminPage() {
         h("button", { class: "btn btn-primary", onClick: () => save({ codes, names }, "Set menu saved") }, "Save")),
       excludedBox,
       h("p", { class: "muted" }, "Sets starting with the same letters share a group automatically (BT1, BT2… → BT); a group with one set stays a single entry. "
-        + "Type a different group to move a set, or leave it empty for automatic."),
+        + "Type a different group to move a set, or leave it empty for automatic. Set names save as soon as you press Enter. "
+        + "A set's cards stay hidden as upcoming until its release date; a date you type is kept, clear it to let the sync decide."),
       h("div", { class: "setmenu-cols" },
         h("div", { class: "stack grow" }, ...rows),
         h("div", { class: "stack setmenu-side" }, preview, h("div", { class: "panel stack" }, h("span", { class: "eyebrow" }, "Group names"),
           h("p", { class: "muted small" }, "Leave empty to use the automatic name."), namesEl))));
   }
 
-  const SECTIONS = { setmenu: setMenuSection, pending: pendingSection, review: reviewSection, syncs: syncsSection, restore: restoreSection, overrides: overridesSection, manual: manualSection };
+  // ── Image check: which card image links don't work ──
+  let imgGame = "digimon", imgSet = "", running = null;
+  async function imagesSection() {
+    const [sets, data] = await Promise.all([loadSets(imgGame), loadGame(imgGame)]);
+    const withCards = sets.filter((s) => data.prints.some((p) => p.set === s.code));
+    const setSel = select([["", "All sets"], ...withCards.map((s) => [s.code, s.code + " · " + s.name])], imgSet);
+    setSel.addEventListener("change", () => { imgSet = setSel.value; drawCount(); });
+    const countEl = h("span", { class: "muted small" });
+    const chosen = () => data.prints.filter((p) => !imgSet || p.set === imgSet);
+    const drawCount = () => { const n = chosen().length; countEl.textContent = fmt(n) + " images · about " + Math.max(1, Math.round(n / 25)) + "s"; };
+    const progress = createProgress();
+    const resultEl = h("div", { class: "stack" });
+    const startBtn = h("button", { class: "btn btn-primary", onClick: start }, "Check images");
+    const stopBtn = h("button", { class: "btn", hidden: true, onClick: () => { if (running) running.cancelled = true; } }, "Stop");
+
+    async function start() {
+      const list = chosen();
+      if (!list.length) return;
+      running = { cancelled: false };
+      const me = running;
+      startBtn.disabled = true; stopBtn.hidden = false; resultEl.replaceChildren();
+      progress.set(0, list.length, "Checking images");
+      const r = await checkImages(list, { load: browserLoader, proxied, concurrency: 8,
+        onProgress: (d, t) => progress.set(d, t, "Checking images"), isCancelled: () => me.cancelled });
+      startBtn.disabled = false; stopBtn.hidden = true;
+      progress.finish(r.cancelled ? "Stopped after " + fmt(r.checked) + " images" : "Done — " + fmt(r.checked) + " images checked");
+      drawResult(r);
+    }
+
+    function drawResult(r) {
+      const bad = [...r.broken.map((p) => ({ p, why: "doesn't load" })), ...r.missing.map((p) => ({ p, why: "no image link" }))];
+      resultEl.replaceChildren(
+        h("div", { class: "row wrap" },
+          h("span", { class: "badge status-done" }, fmt(r.ok + r.viaProxy) + " working"),
+          r.viaProxy > 0 && h("span", { class: "muted small" }, "(" + fmt(r.viaProxy) + " only through your image function — normal for Gundam)"),
+          h("span", { class: "badge " + (bad.length ? "status-failed" : "") }, fmt(bad.length) + " broken")),
+        bad.length === 0
+          ? h("p", { class: "muted" }, "Every image in this check works.")
+          : h("p", { class: "muted small" }, "Fix one by giving it a working image link (an Image URL override), or wait: a source often fixes its own links within a week."),
+        ...bad.map(({ p, why }) => h("div", { class: "admin-row" },
+          h("span", { class: "mono w-id" }, p.id),
+          h("span", { class: "grow" }, p.name, h("span", { class: "muted" }, " · " + p.variant + " · " + why)),
+          p.image && h("a", { href: p.image, target: "_blank", rel: "noopener", class: "small" }, "open link ↗"),
+          h("button", { class: "btn", onClick: () => { prefill = { game: imgGame, card_id: p.id, field: "Image URL" }; tab = "overrides"; show(); } }, "Fix with override"))));
+    }
+
+    drawCount();
+    return h("section", { class: "stack" },
+      h("p", { class: "muted" }, "Tries every image the way the dashboard shows it — straight from the card site, then through your image function — and lists the ones that fail both. It runs in this browser tab, so keep it open until it finishes."),
+      h("div", { class: "panel row wrap" },
+        h("div", { class: "segmented", role: "group", "aria-label": "Game" }, GAMES.map((g) =>
+          h("button", { type: "button", class: g.id === imgGame ? "on" : "", "aria-pressed": String(g.id === imgGame),
+                        onClick: () => { if (running && !running.cancelled && startBtn.disabled) return; imgGame = g.id; imgSet = ""; show(); } }, g.label))),
+        setSel, countEl, h("span", { class: "spacer" }), stopBtn, startBtn),
+      progress.el, resultEl);
+  }
+
+  const SECTIONS = { images: imagesSection, setmenu: setMenuSection, pending: pendingSection, review: reviewSection, syncs: syncsSection, restore: restoreSection, overrides: overridesSection, manual: manualSection };
   refreshCounts().then(show).catch((err) => body.replaceChildren(errorBox(explain(err), () => location.reload())));
   return { el: root, update() {} };
 }
