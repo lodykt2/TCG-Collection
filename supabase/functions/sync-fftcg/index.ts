@@ -3,11 +3,12 @@
 //  Source: Square Enix's official card browser (one download of every card).
 //  The parts every game shares are in ../_shared/sync.ts
 //
-//  How cards are placed (one card per printed card, its versions with it):
-//   • An entry can carry several codes: "11-062R/PR-055" (promo of 11-062R),
-//     "20-010C/15-007C" (Dawn of Heroes reprint of Crystal Dominion 007).
-//     All codes that ever appear together are ONE card. Its oldest code is the
-//     card; every other code is a version of it ("Promo", "Reprint · <set>").
+//  How cards are placed:
+//   • Each entry is one printed card. "13-071R/2-101H" is Exdeath reprinted in
+//     Opus XIII carrying both codes: it is Opus XIII's own card 13-071R, AND a
+//     version of the Opus II card 2-101H ("2-101H_13-071R", "Reprint · Opus XIII").
+//     The two rows are tracked separately (one copy for each place).
+//   • "11-062R/PR-055" is a promo of 11-062R: a "Promo" version of it only.
 //   • A card reprinted under the SAME code in another set (set list
 //     ["Opus IV", "Hidden Hope"]) gets a version "<code>_<set>" for that set.
 //   • Promo-only cards stay their own card in the Promo set.
@@ -54,7 +55,13 @@ export function setCodes(entries: any[]) {
   return byName;
 }
 
-/** Every entry → prints (rows) + set hints + notes for Review. Pure: no network, no database. */
+/**
+ * Every entry → prints (rows) + set hints + notes for Review. Pure: no network, no database.
+ * Each entry of the card browser is one printed card. Its newest numbered code is the set it was
+ * released in, so it is that set's own card. Every OLDER code printed on it makes it also a version
+ * of that older card ("2-101H_13-071R", "Reprint · Opus XIII"), shown in the older set.
+ * The two rows are tracked separately: one copy counts for the old set, one for the new.
+ */
 export function fftcgPrints(entries: any[]) {
   const notes: [string, string, string][] = [];
   const nameToCode = setCodes(entries);
@@ -63,67 +70,72 @@ export function fftcgPrints(entries: any[]) {
   codeToName["PR"] ??= "Promo";
   codeToName["B"] = "Boss Decks";                  // Boss Deck Chaos and Boss Deck FFVII share the B- codes
   const setCodeOf = (name: string) => nameToCode[name] ?? initials(name);
+  const setName = (code: string) => codeToName[code] ?? code;
 
-  // 1. group codes that appear together (union–find), and remember each code's entries
-  const parent: Record<string, string> = {};
-  const find = (x: string): string => (parent[x] === x ? x : (parent[x] = find(parent[x])));
-  const union = (a: string, b: string) => { parent[find(a)] = find(b); };
-  const info: Record<string, { p: ReturnType<typeof parseCode>; entries: any[] }> = {};
+  const rows = new Map<string, Row>();
+  const add = (r: Row) => { if (!rows.has(r.card_id)) rows.set(r.card_id, r); };
+  const meta: Record<string, any> = {};           // a code's own entry, or failing that any entry carrying it
+  const print = (e: any, card_id: string, number: string, setCode: string, variant: string, rarity: string, product: string, image: string) => {
+    add(row({ card_id, card_number: number, variant, set_code: setCode,
+              name: String(e.name_en ?? "").trim(), rarity: rarity || String(e.rarity ?? "").toUpperCase(),
+              card_type: String(e.type_en ?? "").trim(),
+              color: (Array.isArray(e.element) ? e.element : []).map((x: string) => ELEMENTS[x] ?? x).join(" / "),
+              image_url: image, product, source: "Square Enix" }));
+  };
+  const imageOf = (e: any, code: string) => {
+    const imgs: string[] = e?.images?.full ?? [];
+    return imgs.find((u) => u.includes("/" + code + "_") || u.includes("/" + code + ".")) ?? imgs[0] ?? "";
+  };
+
   for (const e of entries) {
-    const codes = String(e.code ?? "").split("/").map(parseCode).filter(Boolean) as any[];
+    const codes = (String(e.code ?? "").split("/").map(parseCode).filter(Boolean) as NonNullable<ReturnType<typeof parseCode>>[])
+      .sort((x, y) => age(x) - age(y));
     if (!codes.length) { notes.push(["Card code not understood — skipped", String(e.code), String(e.name_en ?? "")]); continue; }
-    for (const c of codes) { parent[c.code] ??= c.code; (info[c.code] ??= { p: c, entries: [] }).entries.push(e); }
-    for (let i = 1; i < codes.length; i++) union(codes[0].code, codes[i].code);
-  }
-  const groups: Record<string, string[]> = {};
-  for (const code of Object.keys(info)) (groups[find(code)] ??= []).push(code);
+    const promo = codes.find((c) => c.prefix.startsWith("PR"));
+    const numbered = codes.filter((c) => !c.prefix.startsWith("PR"));
+    for (const c of codes) if (codes.length === 1 || !meta[c.code]) meta[c.code] = e;
 
-  // 2. each group: the oldest code is the card, the others are its versions
-  const rows: Row[] = [];
-  const usedSets = new Set<string>();
-  for (const codes of Object.values(groups)) {
-    codes.sort((a, b) => age(info[a].p!) - age(info[b].p!) || a.localeCompare(b));
-    const base = info[codes[0]].p!;
-    const all = codes.flatMap((c) => info[c].entries);
-    const e0 = info[base.code].entries[0];
-    const name = String(e0.name_en ?? "").trim();
-    const type = String(e0.type_en ?? "").trim();
-    const color = (Array.isArray(e0.element) ? e0.element : []).map((x: string) => ELEMENTS[x] ?? x).join(" / ");
-    const imageFor = (code: string) => {
-      const imgs: string[] = all.flatMap((x: any) => x.images?.full ?? []);
-      return imgs.find((u) => u.includes("/" + code + "_") || u.includes("/" + code + ".")) ?? (code === base.code ? imgs[0] ?? "" : "");
-    };
-    const setCode = base.prefix;
-    usedSets.add(setCode);
-    const print = (card_id: string, variant: string, p: NonNullable<ReturnType<typeof parseCode>>, product: string, image: string) =>
-      rows.push(row({ card_id, card_number: base.code, variant, set_code: setCode, name,
-                      rarity: p.rarity || String(e0.rarity ?? "").toUpperCase(), card_type: type, color,
-                      image_url: image, product, source: "Square Enix" }));
-    print(base.code, "Base", base, codeToName[base.prefix] ?? base.prefix, imageFor(base.code));
-    for (const c of codes.slice(1)) {
-      const p = info[c].p!;
-      const kind = p.prefix.startsWith("PR") ? "Promo" : "Reprint · " + (codeToName[p.prefix] ?? p.prefix);
-      print(c, kind, p, codeToName[p.prefix] ?? p.prefix, imageFor(c) || imageFor(base.code));
+    if (promo && numbered.length) {                 // a card and its promo in one entry ("11-062R/PR-055")
+      const home = numbered[0];
+      print(e, home.code, home.code, home.prefix, "Base", home.rarity, setName(home.prefix), imageOf(e, home.code));
+      print(e, promo.code, home.code, home.prefix, "Promo", "PR", setName("PR"), imageOf(e, promo.code));
+      continue;
     }
-    // 3. reprints under the same code: sets the card is in whose own code isn't among its codes
-    const prefixes = new Set(codes.map((c) => info[c].p!.prefix));
-    const setNames = new Set<string>(all.flatMap((x: any) => (Array.isArray(x.set) ? x.set : [])));
-    for (const sn of setNames) {
+    if (!numbered.length) {                         // a promo-only card: its own card in the Promo set
+      print(e, promo!.code, promo!.code, promo!.prefix, "Base", "PR", setName(promo!.prefix), imageOf(e, promo!.code));
+      continue;
+    }
+    const own = numbered[numbered.length - 1];      // released in this set → this set's own card
+    const image = imageOf(e, own.code);
+    print(e, own.code, own.code, own.prefix, "Base", own.rarity, setName(own.prefix), image);
+    for (const older of numbered.slice(0, -1)) {    // it also carries an older code → a version of that card too
+      print(e, older.code + "_" + own.code, older.code, older.prefix, "Reprint · " + setName(own.prefix), own.rarity, setName(own.prefix), image);
+    }
+    // reprinted under the SAME code in another set ("Opus IV" + "Hidden Hope"): a version of this card
+    const prefixes = new Set(numbered.map((c) => c.prefix));
+    for (const sn of (Array.isArray(e.set) ? e.set : []) as string[]) {
       const sc = setCodeOf(sn);
       if (prefixes.has(sc)) continue;
-      print(base.code + "_" + sc, "Reprint · " + sn, base, sn, imageFor(base.code));
+      print(e, own.code + "_" + sc, own.code, own.prefix, "Reprint · " + sn, own.rarity, sn, image);
     }
   }
+  // an older card known only from a reprint that carries its code: add its own print too
+  for (const r of [...rows.values()]) {
+    if (rows.has(r.card_number)) continue;
+    const p = parseCode(r.card_number)!;
+    const e = meta[r.card_number];
+    print(e, r.card_number, r.card_number, p.prefix, "Base", p.rarity, setName(p.prefix), "");
+    notes.push(["Original print not listed on its own — added from a reprint (no picture)", r.card_number, String(e?.name_en ?? "")]);
+  }
 
-  // set list: numbered sets in order, then the others
-  const hints: SetHint[] = [...usedSets].map((code) => {
+  const used = new Set([...rows.values()].map((r) => r.set_code));
+  const hints: SetHint[] = [...used].map((code) => {
     const n = /^\d+$/.test(code) ? Number(code) : null;
-    const name = codeToName[code] ?? code;
-    return { code, name,
+    return { code, name: setName(code),
              set_group: code === "PR" ? "Promo" : code === "B" ? "Boss Deck" : n !== null ? (n <= 14 ? "Opus" : "Booster") : "Other",
              sort_order: n !== null ? n * 10 : code === "PR" ? 99000 : 90000 };
   });
-  return { rows, hints, notes };
+  return { rows: [...rows.values()], hints, notes };
 }
 
 async function fftcg(run: number) {
