@@ -18,7 +18,7 @@ export const GAMES = [
 // Used until your saved settings load (and for visitors).
 export const DEFAULT_SETTINGS = {
   theme: "dark",                      // dark | light | system
-  accents: { digimon: "#60a5fa", gundam: "#22d3ee", palworld: "#aed581" },
+  accents: { digimon: "#60a5fa", gundam: "#22d3ee", palworld: "#aed581", riftbound: "#f5b942" },
   openOn: "home",                     // home | last
   view: "grid",                       // grid | list
   showHidden: false,
