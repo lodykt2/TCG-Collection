@@ -12,3 +12,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.sync-riftbound]
 verify_jwt = false
+[functions.sync-fftcg]
+verify_jwt = false
