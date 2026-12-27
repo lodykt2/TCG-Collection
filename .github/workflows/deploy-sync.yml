@@ -40,5 +40,5 @@ jobs:
           for dir in supabase/functions/sync-*/; do
             name=$(basename "$dir")
             echo "── deploying $name"
-            supabase functions deploy "$name" --project-ref "$PROJECT_REF" --no-verify-jwt
+            supabase functions deploy "$name" --remote="$PROJECT_REF" --no-verify-jwt --yes
           done
