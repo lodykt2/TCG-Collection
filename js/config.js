@@ -12,6 +12,7 @@ export const GAMES = [
   { id: "digimon",  label: "Digimon",  color: "#60a5fa" },
   { id: "gundam",   label: "Gundam",   color: "#22d3ee" },
   { id: "palworld", label: "Palworld", color: "#aed581" },
+  { id: "riftbound", label: "Riftbound", color: "#f5b942" },
 ];
 
 // Used until your saved settings load (and for visitors).
