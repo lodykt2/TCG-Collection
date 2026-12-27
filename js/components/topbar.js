@@ -3,7 +3,7 @@
 // ============================================================
 import { h, fmt } from "../ui.js";
 import { icon } from "./icons.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { link } from "../router.js";
 import { state, progressFor, signOut } from "../store.js";
 import { openSignIn } from "./signin.js";

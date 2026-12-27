@@ -1,10 +1,10 @@
 // ============================================================
-//  admin.js — only for you. Sections: Pending approvals (Waiting / Decided), Review,
+//  admin.js — only for you. Sections: Pending approvals (Waiting / Decided), Review, Games,
 //  Syncs, Restore points, Overrides, Add a card. Pending and Review
 //  only appear when they have something in them.
 // ============================================================
 import { h, fmt, toast, errorBox } from "../ui.js";
-import { GAMES } from "../config.js";
+import { ALL_GAMES, loadGames, gameMeta } from "../games.js";
 import { sb, explain } from "../supabase.js";
 import { state, refreshGame, loadProgress, loadSets, loadGame, saveSettings } from "../store.js";
 import { groupSets, autoKey } from "../lib/set-groups.js";
@@ -13,7 +13,7 @@ import { proxied } from "../images.js";
 import { createProgress } from "../components/progress.js";
 
 const FIELDS = ["Card Name", "Rarity", "Card Type", "Color", "Image URL", "Product", "Card Number", "Variant", "Set Code", "Hidden", "Exclude", "Keep"];
-const gameLabel = (id) => (GAMES.find((g) => g.id === id) || { label: id }).label;
+const gameLabel = (id) => gameMeta(id).label;
 const when = (iso) => new Date(iso).toLocaleString("en", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 export function adminPage() {
@@ -39,7 +39,7 @@ export function adminPage() {
       ["pending", "Pending approvals", counts.waiting, counts.pending > 0],     // shown while anything is waiting or decided
       ["review", "Review", counts.review, counts.review > 0],
       ["syncs", "Syncs", 0, true], ["restore", "Restore points", 0, true],
-      ["overrides", "Overrides", 0, true], ["manual", "Add a card", 0, true], ["setmenu", "Set menu", 0, true], ["images", "Image check", 0, true],
+      ["overrides", "Overrides", 0, true], ["manual", "Add a card", 0, true], ["setmenu", "Set menu", 0, true], ["games", "Games", 0, true], ["images", "Image check", 0, true],
     ].filter((t) => t[3]);
     if (!list.some((t) => t[0] === tab)) tab = list[0][0];
     tabsEl.replaceChildren(...list.map(([id, label, n]) =>
@@ -173,21 +173,67 @@ export function adminPage() {
       return parts.join(" · ") || "no changes";
     };
     return h("section", { class: "stack" },
-      h("div", { class: "sync-cards" },
-        h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Digimon"), h("span", { class: "muted small" }, "Mondays 06:00 (recent sets) · 1st of the month 07:00 (full)"),
-          h("div", { class: "row wrap" }, runButton("digimon", "weekly", "Check recent sets"), runButton("digimon", "full", "Full check"))),
-        h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Gundam"), h("span", { class: "muted small" }, "Tuesdays 06:00"),
-          h("div", { class: "row wrap" }, runButton("gundam", "full", "Sync now"))),
-        h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Palworld"), h("span", { class: "muted small" }, "Wednesdays 06:00"),
-          h("div", { class: "row wrap" }, runButton("palworld", "full", "Sync now"))),
-        h("div", { class: "panel stack-tight" }, h("span", { class: "strong" }, "Riftbound"), h("span", { class: "muted small" }, "Thursdays 06:00"),
-          h("div", { class: "row wrap" }, runButton("riftbound", "full", "Sync now")))),
+      h("div", { class: "sync-cards" }, ALL_GAMES.map((g) =>
+        h("div", { class: "panel stack-tight" },
+          h("span", { class: "strong" }, g.label, !g.visible && h("span", { class: "badge" }, "hidden")),
+          g.note && h("span", { class: "muted small" }, g.note),
+          h("div", { class: "row wrap" }, g.id === "digimon"
+            ? [runButton("digimon", "weekly", "Check recent sets"), runButton("digimon", "full", "Full check")]
+            : runButton(g.id, "full", "Sync now"))))),
       h("div", { class: "table-wrap" }, h("table", { class: "card-table" },
         h("thead", {}, h("tr", {}, ["Run", "Game", "Type", "Started (your time)", "Result"].map((t) => h("th", { scope: "col" }, t)))),
         h("tbody", {}, data.map((r) => h("tr", {},
           h("td", { class: "mono" }, "#" + r.id), h("td", { class: "strong" }, gameLabel(r.game)), h("td", {}, r.mode),
           h("td", { class: "mono muted" }, when(r.started_at)),
           h("td", {}, h("span", { class: "badge status-" + r.status }, r.status), " ", result(r))))))));
+  }
+
+  // ── Games: which games the dashboard shows (for everyone), their names, colors and order ──
+  async function gamesSection() {
+    const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible").order("sort_order");
+    if (error) {
+      if (/visible|color/.test(error.message || "")) return h("p", { class: "muted" }, "Run games_visibility.sql in Supabase first, then reload.");
+      throw error;
+    }
+    const after = async (message) => {
+      await loadGames();
+      await loadProgress();            // redraws the menu and Home with the new list
+      toast(message);
+      show();
+    };
+    const save = async (id, change, message) => {
+      const { error: e } = await sb.from("games").update(change).eq("id", id);
+      if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      await after(message);
+    };
+    const move = async (i, dir) => {
+      const order = data.map((g) => g.id);
+      [order[i], order[i + dir]] = [order[i + dir], order[i]];
+      for (let k = 0; k < order.length; k++) {
+        const { error: e } = await sb.from("games").update({ sort_order: k + 1 }).eq("id", order[k]);
+        if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      }
+      await after("Order saved");
+    };
+    return h("section", { class: "stack" },
+      h("p", { class: "muted" }, "Hidden games disappear from the menu, Home, the changelog and their pages, for everyone. "
+        + "Their cards, your owned marks and their syncs are kept, so showing a game again brings everything back."),
+      data.map((g, i) => {
+        const name = h("input", { class: "input slim", value: g.name, "aria-label": "Name of " + g.id });
+        name.addEventListener("change", () => name.value.trim() && save(g.id, { name: name.value.trim() }, "Name saved"));
+        const color = h("input", { type: "color", class: "color-input", value: g.color || gameMeta(g.id).color, "aria-label": "Color of " + g.name,
+                                   title: "Default color (each viewer can still pick their own in Settings)" });
+        color.addEventListener("change", () => save(g.id, { color: color.value }, "Color saved"));
+        return h("div", { class: "admin-row" + (g.visible ? "" : " is-hidden") },
+          h("span", { class: "mono w-id" }, g.id), name, color,
+          h("span", { class: "grow muted small" }, g.visible ? "shown on the dashboard" : "hidden"),
+          h("button", { class: "btn", disabled: i === 0, "aria-label": "Move " + g.name + " up", onClick: () => move(i, -1) }, "↑"),
+          h("button", { class: "btn", disabled: i === data.length - 1, "aria-label": "Move " + g.name + " down", onClick: () => move(i, 1) }, "↓"),
+          h("button", { class: g.visible ? "btn" : "btn btn-accent",
+                        onClick: () => save(g.id, { visible: !g.visible }, g.name + (g.visible ? " hidden" : " shown on the dashboard")) },
+            g.visible ? "Hide" : "Show"));
+      }),
+      h("p", { class: "muted small" }, "A new game appears here, hidden, once its setup has run. Sync it and check it, then press Show."));
   }
 
   // ── Restore points ──
@@ -215,7 +261,7 @@ export function adminPage() {
   async function overridesSection() {
     const { data, error } = await sb.from("overrides").select("*").order("id", { ascending: false });
     if (error) throw error;
-    const game = select(GAMES.map((g) => [g.id, g.label]), (prefill && prefill.game) || "digimon");
+    const game = select(ALL_GAMES.map((g) => [g.id, g.label]), (prefill && prefill.game) || "digimon");
     const card = h("input", { class: "input slim", placeholder: "e.g. BT1-010", value: (prefill && prefill.card_id) || "", "aria-label": "Card ID" });
     const field = select(FIELDS.map((f) => [f, f]), (prefill && prefill.field) || "Card Name");
     const value = h("input", { class: "input slim", "aria-label": "Value", placeholder: "new value, or Yes / No" });
@@ -246,7 +292,7 @@ export function adminPage() {
   async function manualSection() {
     const { data, error } = await sb.from("manual_cards").select("*").order("game");
     if (error) throw error;
-    const game = select(GAMES.map((g) => [g.id, g.label]), "digimon");
+    const game = select(ALL_GAMES.map((g) => [g.id, g.label]), "digimon");
     const f = Object.fromEntries(["card_id", "card_number", "variant", "set_code", "name", "rarity", "image_url"].map((k) => [k, h("input", { class: "input slim", "aria-label": k })]));
     f.card_number.placeholder = "same as ID"; f.variant.placeholder = "Base"; f.image_url.placeholder = "optional";
     const hidden = h("input", { type: "checkbox" });
@@ -364,7 +410,7 @@ export function adminPage() {
     drawPreview();
     return h("section", { class: "stack" },
       h("div", { class: "row wrap" },
-        h("div", { class: "segmented", role: "group", "aria-label": "Game" }, GAMES.map((g) =>
+        h("div", { class: "segmented", role: "group", "aria-label": "Game" }, ALL_GAMES.map((g) =>
           h("button", { type: "button", class: g.id === menuGame ? "on" : "", "aria-pressed": String(g.id === menuGame), onClick: () => { menuGame = g.id; show(); } }, g.label))),
         h("span", { class: "spacer" }),
         h("button", { class: "btn", onClick: () => save({}, "Back to automatic groups") }, "Reset to automatic"),
@@ -429,14 +475,14 @@ export function adminPage() {
     return h("section", { class: "stack" },
       h("p", { class: "muted" }, "Tries every image the way the dashboard shows it — straight from the card site, then through your image function — and lists the ones that fail both. It runs in this browser tab, so keep it open until it finishes."),
       h("div", { class: "panel row wrap" },
-        h("div", { class: "segmented", role: "group", "aria-label": "Game" }, GAMES.map((g) =>
+        h("div", { class: "segmented", role: "group", "aria-label": "Game" }, ALL_GAMES.map((g) =>
           h("button", { type: "button", class: g.id === imgGame ? "on" : "", "aria-pressed": String(g.id === imgGame),
                         onClick: () => { if (running && !running.cancelled && startBtn.disabled) return; imgGame = g.id; imgSet = ""; show(); } }, g.label))),
         setSel, countEl, h("span", { class: "spacer" }), stopBtn, startBtn),
       progress.el, resultEl);
   }
 
-  const SECTIONS = { images: imagesSection, setmenu: setMenuSection, pending: pendingSection, review: reviewSection, syncs: syncsSection, restore: restoreSection, overrides: overridesSection, manual: manualSection };
+  const SECTIONS = { games: gamesSection, images: imagesSection, setmenu: setMenuSection, pending: pendingSection, review: reviewSection, syncs: syncsSection, restore: restoreSection, overrides: overridesSection, manual: manualSection };
   refreshCounts().then(show).catch((err) => body.replaceChildren(errorBox(explain(err), () => location.reload())));
   return { el: root, update() {} };
 }

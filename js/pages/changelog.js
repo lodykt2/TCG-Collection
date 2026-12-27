@@ -6,7 +6,7 @@
 import { h, fmt, errorBox } from "../ui.js";
 import { cardImage } from "../images.js";
 import { icon } from "../components/icons.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { state, loadLog, loadGame, pendingCount } from "../store.js";
 import { link } from "../router.js";
 import { explain } from "../supabase.js";

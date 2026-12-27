@@ -6,7 +6,7 @@
 import { h, fmt, errorBox, toast } from "../ui.js";
 import { layoutBinder, pagesForCards } from "../lib/binder-layout.js";
 import { cardsBySetFor, SET_COLORS } from "./binders.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { link, go } from "../router.js";
 import { state, loadGame, loadSets, loadBinders, saveBinder, deleteBinder } from "../store.js";
 import { explain } from "../supabase.js";

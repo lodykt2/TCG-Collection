@@ -14,7 +14,7 @@ import { changelogPage } from "./pages/changelog.js";
 import { adminPage } from "./pages/admin.js";
 import { settingsPage } from "./pages/settings.js";
 import { binderEditPage } from "./pages/binder-edit.js";
-import { GAMES } from "./config.js";
+import { GAMES, loadGames, gameMeta } from "./games.js";
 
 const app = document.getElementById("app");
 let route = parse();
@@ -62,7 +62,7 @@ function swapPage() {
   const built = (PAGES[route.page] || PAGES["not-found"])(route);
   current = built instanceof Node ? { el: built } : built;
   if (oldEl && oldEl.parentNode === app) oldEl.replaceWith(current.el); else app.append(current.el);
-  document.title = "TCG Dashboard" + (route.game ? " · " + GAMES.find((g) => g.id === route.game).label : "");
+  document.title = "TCG Dashboard" + (route.game ? " · " + gameMeta(route.game).label : "");
 }
 
 function render() { applyTheme(); renderTop(); renderPage(); measureNav(); }
@@ -97,6 +97,9 @@ function applyTheme() {
 
 async function start() {
   try {
+    // the game list first (quick), so settings and progress know every game
+    await loadGames().catch(() => false);
+    route = parse();
     await Promise.all([initAuth({ onPasswordRecovery: openNewPassword }), loadSettings(), loadProgress()]);
   } catch (err) {
     app.replaceChildren(h("main", { class: "page narrow" }, errorBox("The dashboard couldn't load: " + explain(err), () => location.reload())));

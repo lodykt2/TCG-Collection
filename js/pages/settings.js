@@ -3,7 +3,8 @@
 //  to your account, so it applies on any device.
 // ============================================================
 import { h, toast } from "../ui.js";
-import { GAMES, DEFAULT_SETTINGS } from "../config.js";
+import { DEFAULT_SETTINGS } from "../config.js";
+import { GAMES } from "../games.js";
 import { state, saveSettings, signOut, loadGame } from "../store.js";
 import { openNewPassword } from "../components/signin.js";
 import { download } from "../lib/image-data.js";

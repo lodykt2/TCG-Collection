@@ -5,6 +5,7 @@
 // ============================================================
 import { sb } from "./supabase.js";
 import { DEFAULT_SETTINGS } from "./config.js";
+import { isShownGame } from "./games.js";
 
 export const state = {
   session: null,        // who is signed in (null for visitors)
@@ -87,7 +88,7 @@ export async function saveSettings(changes) {
 export async function loadProgress() {
   const { data, error } = await sb.from("game_progress").select("*").order("sort_order");
   if (error) throw error;
-  state.progress = data;
+  state.progress = data.filter((r) => isShownGame(r.game));       // hidden games stay off every page
   state.setProgress = null;          // set counts, the changelog and history are fetched fresh next time
   state.log = null;
   state.ownedDaily = null;
@@ -308,7 +309,8 @@ export async function loadLog({ force = false } = {}) {
     .in("action", LOG_ACTIONS).gte("at", since).order("id", { ascending: false }).limit(5000);
   if (error) throw error;
   // timestamps always as ISO text, whatever form they arrive in
-  state.log = data.map((r) => ({ ...r, id: Number(r.id), at: new Date(r.at).toISOString(), game: String(r.game || "").toLowerCase() }));
+  state.log = data.map((r) => ({ ...r, id: Number(r.id), at: new Date(r.at).toISOString(), game: String(r.game || "").toLowerCase() }))
+    .filter((r) => isShownGame(r.game));
   return state.log;
 }
 
@@ -316,7 +318,8 @@ export async function loadSetProgress({ force = false } = {}) {
   if (state.setProgress && !force) return state.setProgress;
   const { data, error } = await sb.from("set_progress").select("*");
   if (error) throw error;
-  state.setProgress = data.map((r) => ({ ...r, cards: Number(r.cards), collected: Number(r.collected), missing: Number(r.missing) }));
+  state.setProgress = data.filter((r) => isShownGame(r.game))
+    .map((r) => ({ ...r, cards: Number(r.cards), collected: Number(r.collected), missing: Number(r.missing) }));
   return state.setProgress;
 }
 
@@ -349,6 +352,6 @@ export async function loadOwnedDaily({ force = false } = {}) {
   const since = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
   const { data, error } = await sb.from("owned_daily").select("*").gte("day", since);
   if (error) throw error;
-  state.ownedDaily = data;
-  return data;
+  state.ownedDaily = data.filter((r) => !r.game || isShownGame(r.game));
+  return state.ownedDaily;
 }

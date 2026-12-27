@@ -10,7 +10,7 @@ import { openDeckList } from "../components/deck-list.js";
 import { createSetPicker, toTree } from "../components/set-picker.js";
 import { groupSets } from "../lib/set-groups.js";
 import { createDrawer } from "../components/prints-drawer.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { state, loadGame, loadSets, bulkSetOwned, setOwned } from "../store.js";
 import { explain } from "../supabase.js";
 

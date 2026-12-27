@@ -506,3 +506,6 @@ p.empty { padding: 40px; text-align: center; color: var(--muted); }
   .settings-row .segmented button { flex: 1; }
 }
 .set-name-input { flex: 1 1 220px; min-width: 160px; }
+
+.color-input { width: 2.4em; height: 2em; padding: 0; border: 1px solid var(--line, #333); border-radius: 6px; background: none; }
+.admin-row.is-hidden { opacity: 0.6; }

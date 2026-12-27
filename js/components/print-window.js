@@ -11,7 +11,7 @@ import { layoutBinder } from "../lib/binder-layout.js";
 import { sb, explain } from "../supabase.js";
 import { buildPdf, sheetsNeeded, PER_SHEET } from "../lib/pdf.js";
 import { loadMany, download } from "../lib/image-data.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { createProgress } from "./progress.js";
 import { createSetPicker, toTree } from "./set-picker.js";
 import { groupSets } from "../lib/set-groups.js";

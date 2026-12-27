@@ -8,7 +8,7 @@ import { sortCards, shownPrint } from "../cards.js";
 import { layoutBinder, displayOrder, spreads, spreadOfPage } from "../lib/binder-layout.js";
 import { createDrawer } from "../components/prints-drawer.js";
 import { openPrintWindow } from "../components/print-window.js";
-import { GAMES } from "../config.js";
+import { GAMES } from "../games.js";
 import { link, go } from "../router.js";
 import { state, loadGame, loadSets, loadBinders, moveBinder } from "../store.js";
 import { explain } from "../supabase.js";
