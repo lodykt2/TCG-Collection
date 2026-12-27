@@ -1,0 +1,14 @@
+# Supabase settings for deploying the sync functions from GitHub.
+# Only the function settings matter here; your database is not touched.
+project_id = "ewcnaeijypkivhnttpck"
+
+# The sync functions check their own token (from Vault), so Supabase's
+# sign-in check is switched off for them — same as the old "sync" function.
+[functions.sync-digimon]
+verify_jwt = false
+[functions.sync-gundam]
+verify_jwt = false
+[functions.sync-palworld]
+verify_jwt = false
+[functions.sync-riftbound]
+verify_jwt = false
