@@ -1,98 +1,285 @@
 // ============================================================
 //  Edge Function: sync-pokemon — Pokémon TCG (English)
-//  STEP 1 — PROBE ONLY. Changes no cards.
-//  Checks the two sources the real sync will use and writes what it
-//  finds into Admin → Review (lines starting with "Pokémon probe"):
-//   • the official card database on pokemon.com (for the first setup)
-//   • TCGdex (for weekly updates: versions, rarities, release dates)
+//  The parts every game shares are in ../_shared/sync.ts
+//
+//  SETUP (first runs, continues where it stopped):
+//    1. Reads the official card database on pokemon.com page by page, slowly,
+//       into the table pokemon_official (set code, number, name, picture).
+//       If the site stops answering, the run stops and the next one continues.
+//    2. Then reads TCGdex for every set that is on the official list.
+//  EVERY SYNC AFTER THAT (Saturdays): TCGdex only — recent sets weekly,
+//  everything on the monthly full check.
+//
+//  Always: the official name and picture win when the official site has the card.
+//  TCGdex adds versions (reverse holo, holo, 1st Edition, W stamp), rarity and dates.
+//  Sets only on TCGdex (not on the official English list) are put in Excluded sets;
+//  bring any back from Admin → Set menu.
 // ============================================================
 
-import { sql, UA, serveSync, review } from "../_shared/sync.ts";
+import { sql, PROJECT_URL, UA, serveSync, stage, stageSets, review, finish, row } from "../_shared/sync.ts";
+import type { Row, SetHint } from "../_shared/sync.ts";
 
+const SELF_URL = PROJECT_URL + "/functions/v1/sync-pokemon";
 const OFFICIAL = "https://www.pokemon.com/us/pokemon-tcg/pokemon-cards";
+const OFFICIAL_QUERY = "?cardName=&cardText=&evolvesFrom=&simpleSubmit=&format=unlimited&hitPointsMin=0&hitPointsMax=340" +
+  "&retreatCostMin=0&retreatCostMax=5&totalAttackCostMin=0&totalAttackCostMax=5&particularArtist=";
 const TCGDEX = "https://api.tcgdex.net/v2/en";
-const clip = (s: string, n = 1800) => (s.length > n ? s.slice(0, n) + " …" : s);
+const BUDGET_MS = 100_000;            // work per call; then the next call continues (each call has its own time limit)
+const PAGE_PAUSE_MS = 800;            // be gentle with pokemon.com
+const RECENT_DAYS = 150;              // weekly syncs re-read sets released in this window (and upcoming ones)
 const BROWSER = { ...UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" };
+const JSON_H = { ...UA, Accept: "application/json" };
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-serveSync("pokemon", (run) => probe(run));
+serveSync("pokemon", (run, mode, token) => start(run, mode, token), (run, token) => step(run, token));
 
-async function probe(run: number) {
+// ── PURE HELPERS (tested without network) ─────────────────────
+
+/** Cards on one official results page: [{ code, number, name, image }]. */
+export function officialCards(html: string) {
+  const out: { code: string; number: string; name: string; image: string }[] = [];
+  const seen = new Set<string>();
+  const re = /<a[^>]+href=["'][^"']*pokemon-cards\/series\/([a-z0-9.\-]+)\/([a-z0-9.\-]+)\/?["'][^>]*>([\s\S]*?)<\/a>/gi;
+  for (const m of html.matchAll(re)) {
+    const code = m[1].toLowerCase(), number = m[2].toUpperCase();
+    const key = code + "/" + number;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const inner = m[3];
+    const img = inner.match(/<img[^>]+src=["']([^"']+)["']/i)?.[1] ?? "";
+    const alt = inner.match(/<img[^>]+alt=["']([^"']*)["']/i)?.[1] ?? "";
+    const text = inner.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    out.push({ code, number, name: decodeHtml(alt || text), image: img.startsWith("http") ? img : img ? new URL(img, OFFICIAL).href : "" });
+  }
+  if (!out.length) {          // a different page layout: still take the card list from the links (names then come from TCGdex)
+    for (const m of html.matchAll(/pokemon-cards\/series\/([a-z0-9.\-]+)\/([a-z0-9.\-]+)\/?/gi)) {
+      const code = m[1].toLowerCase(), number = m[2].toUpperCase();
+      if (!seen.has(code + "/" + number)) { seen.add(code + "/" + number); out.push({ code, number, name: "", image: "" }); }
+    }
+  }
+  return out;
+}
+/** "1 of 1558" → 1558 */
+export function officialPageCount(html: string) {
+  const m = html.match(/\b1\s*(?:<[^>]*>\s*)*(?:of|\/)\s*(?:<[^>]*>\s*)*([\d,]{2,})/i);
+  return m ? Number(m[1].replace(/,/g, "")) : 0;
+}
+const decodeHtml = (s: string) => s.replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"')
+  .replace(/&eacute;/g, "é").replace(/&#233;/g, "é").replace(/&lt;/g, "<").replace(/&gt;/g, ">").trim();
+
+/** Card number for matching: "001" = "1", "TG01" = "TG1". */
+export const numKey = (n: string) => String(n ?? "").toUpperCase().replace(/^([A-Z]*)0+(?=\d)/, "$1");
+
+/** Official set code → TCGdex set id (or null). "sv3pt5" → "sv03.5", "swsh12tg" → "swsh12", "me2pt5" → "me02.5". */
+export function mapSet(code: string, tcgdexIds: string[]) {
+  const ids = new Map(tcgdexIds.map((id) => [id.toLowerCase(), id]));
+  const c = code.toLowerCase().replace(/pt5/, ".5");
+  const tries = new Set<string>();
+  for (const base of [c, c.replace(/(tg|gg)$/, ""), c.replace(/c$/, "")]) {
+    tries.add(base);
+    const m = base.match(/^([a-z]+)(\d+)(.*)$/);
+    if (m) { tries.add(m[1] + m[2].padStart(2, "0") + m[3]); tries.add(m[1] + String(Number(m[2])) + m[3]); }
+  }
+  for (const t of tries) if (ids.has(t)) return ids.get(t)!;
+  return null;
+}
+
+/** One TCGdex card (+ the official card, if any) → its prints. */
+export function printsOf(card: any, set: { id: string; name: string }, official?: { name: string; image: string }) {
+  const id = String(card.id);
+  const v = card.variants ?? {};
+  const name = official?.name || String(card.name ?? "");
+  const image = official?.image || (card.image ? card.image + "/high.webp" : "");
+  const base = { card_number: id, set_code: set.id, name, rarity: String(card.rarity ?? ""),
+                 card_type: String(card.category ?? ""), color: (card.types ?? []).join(" / "),
+                 image_url: image, product: set.name, source: official ? "pokemon.com + TCGdex" : "TCGdex" };
+  const rows: Row[] = [row({ ...base, card_id: id, variant: "Base" })];
+  if (v.normal && v.holo) rows.push(row({ ...base, card_id: id + "_H", variant: "Holo" }));
+  if (v.reverse) rows.push(row({ ...base, card_id: id + "_RH", variant: "Reverse Holo" }));
+  if (v.firstEdition) rows.push(row({ ...base, card_id: id + "_1E", variant: "1st Edition" }));
+  if (v.wPromo) rows.push(row({ ...base, card_id: id + "_W", variant: "W Stamp" }));
+  return rows;
+}
+
+// ── THE RUN ───────────────────────────────────────────────────
+
+async function start(run: number, mode: string, token: string) {
+  const [busy] = await sql`
+    select id from sync_runs where game = 'pokemon' and status = 'running' and id <> ${run}
+       and coalesce((stats->>'beat')::timestamptz, started_at) > now() - interval '5 minutes'`;
+  if (busy) throw new Error(`Pokémon sync #${busy.id} is still working — this one wasn't started.`);
+  const [crawl] = await sql`select * from pokemon_crawl where id = 1`;
+  const phase = crawl?.finished_at ? "tcgdex" : "crawl";
+  await sql`update sync_runs set stats = ${sql.json({ phase, beat: new Date().toISOString() })} where id = ${run}`;
+  console.log(`pokemon #${run}: ${phase === "crawl" ? "setup — reading the official site" : mode + " — TCGdex"}`);
+  return step(run, token);
+}
+
+async function step(run: number, token: string) {
+  const t0 = Date.now();
+  const [r] = await sql`select mode, status, stats from sync_runs where id = ${run}`;
+  if (!r || r.status !== "running") throw new Error(`Run ${run} is not running.`);
+  let more = false;
+  if (r.stats.phase === "crawl") {
+    const done = await crawlOfficial(run, t0);
+    if (done) await sql`update sync_runs set stats = stats || ${sql.json({ phase: "tcgdex", setup: true })} where id = ${run}`;
+    more = true;
+  } else {
+    if (!r.stats.queue) await planTcgdex(run, r.mode, !!r.stats.setup);
+    more = await readTcgdex(run, t0);
+    if (!more) return wrapUp(run);
+  }
+  await sql`update sync_runs set stats = stats || ${sql.json({ beat: new Date().toISOString() })} where id = ${run}`;
+  if (more) await fetch(SELF_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-sync-token": token },
+                                    body: JSON.stringify({ run_id: run }) });
+}
+
+/** Reads official pages until the time budget is used. true = all pages read. */
+async function crawlOfficial(run: number, t0: number) {
+  let [c] = await sql`select * from pokemon_crawl where id = 1`;
+  if (!c) [c] = await sql`insert into pokemon_crawl (id) values (1) returning *`;
+  let page: number = c.next_page, total: number = c.total_pages;
+  while (Date.now() - t0 < BUDGET_MS) {
+    if (total && page > total) break;
+    let html = "", status = 0;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch(OFFICIAL + (page === 1 ? "/" : "/" + page) + OFFICIAL_QUERY, { headers: BROWSER });
+      status = res.status; html = await res.text();
+      if (status === 200 && officialCards(html).length) break;
+      await sleep(15_000);                                               // one patient retry
+    }
+    const cards = officialCards(html);
+    if (status !== 200 || !cards.length) {
+      await review(run, "pokemon", [["The official site stopped answering — the next Sync now continues from here",
+                                     "page " + page + (total ? " of " + total : ""), "HTTP " + status]]);
+      throw new Error(`pokemon.com stopped at page ${page}${total ? " of " + total : ""} (HTTP ${status}). Nothing changed yet; press Sync now later to continue.`);
+    }
+    if (!total) total = officialPageCount(html) || 0;
+    const rows = cards.map((x) => ({ ...x, page }));
+    await sql`insert into pokemon_official ${sql(rows)} on conflict (code, number) do update
+              set name = excluded.name, image = excluded.image, page = excluded.page`;
+    page++;
+    await sql`update pokemon_crawl set next_page = ${page}, total_pages = ${total}, updated_at = now() where id = 1`;
+    await sleep(PAGE_PAUSE_MS);
+  }
+  console.log(`pokemon #${run}: official page ${page - 1} of ${total}`);
+  if (total && page > total) {
+    await sql`update pokemon_crawl set finished_at = now() where id = 1`;
+    return true;
+  }
+  return false;
+}
+
+/** Decides which TCGdex sets this run reads, and stages the set list. */
+async function planTcgdex(run: number, mode: string, setup: boolean) {
+  const sets: any[] = await (await fetch(TCGDEX + "/sets", { headers: JSON_H })).json();
+  const ids = sets.map((s) => String(s.id));
+  const official = await sql`select code, count(*)::int as n from pokemon_official group by code`;
+  const covered = new Map<string, string[]>();                    // TCGdex set → official codes
+  const unmapped: string[] = [], unmappedCodes: string[] = [];
+  for (const o of official) {
+    const id = mapSet(o.code, ids);
+    if (id) (covered.get(id) ?? covered.set(id, []).get(id)!).push(o.code);
+    else { unmapped.push(o.code + " (" + o.n + " cards)"); unmappedCodes.push(o.code); }
+  }
+  // release dates: the set list has none, so read each set's details lightly (in groups of 10)
+  const details: Record<string, any> = {};
+  for (let i = 0; i < ids.length; i += 10) {
+    await Promise.all(ids.slice(i, i + 10).map(async (id) => {
+      try { details[id] = await (await fetch(TCGDEX + "/sets/" + encodeURIComponent(id), { headers: JSON_H })).json(); } catch (_) { /* below */ }
+    }));
+  }
+  const [crawl] = await sql`select finished_at, excluded_done from pokemon_crawl where id = 1`;
+  const cutoff = new Date(crawl.finished_at); cutoff.setDate(cutoff.getDate() - 30);
   const notes: [string, string, string][] = [];
-  const say = (issue: string, ref: string, detail: unknown) =>
-    notes.push(["Pokémon probe · " + issue, ref, clip(typeof detail === "string" ? detail : JSON.stringify(detail))]);
-  const get = async (url: string, headers: Record<string, string> = BROWSER) => {
-    const t = Date.now();
-    const r = await fetch(url, { headers, redirect: "follow" });
-    const text = await r.text();
-    return { r, text, ms: Date.now() - t };
-  };
-  const blocked = (text: string) =>
-    /access denied|captcha|cf-chl|challenge-platform|are you a robot|request unsuccessful|incapsula|akamai|perimeterx/i.test(text);
-
-  // ── 1. Official card database ──────────────────────────────
-  try {
-    const { r, text, ms } = await get(OFFICIAL + "/?cardName=&cardText=&evolvesFrom=&simpleSubmit=&format=unlimited&hitPointsMin=0&hitPointsMax=340&retreatCostMin=0&retreatCostMax=5&totalAttackCostMin=0&totalAttackCostMax=5&particularArtist=");
-    say("official search page", r.url, `HTTP ${r.status} · ${r.headers.get("content-type")} · ${text.length} chars · ${ms} ms · looks blocked: ${blocked(text)}`);
-    say("official page start", "", text.slice(0, 600));
-    const links = [...new Set([...text.matchAll(/pokemon-cards\/series\/([a-z0-9.\-]+)\/([a-z0-9.\-]+)\/?/gi)].map((m) => m[1] + "/" + m[2]))];
-    say("official card links on page 1", String(links.length), links.slice(0, 40).join("  "));
-    const pages = text.match(/(\d[\d,]*)\s*(?:<[^>]*>\s*)*(?:of|\/)\s*(?:<[^>]*>\s*)*(\d[\d,]*)/i);
-    say("official paging text", "", pages ? pages[0] : "(no 'page X of Y' found)");
-    const total = text.match(/([\d,]+)\s+(?:results|cards)/i);
-    if (total) say("official result count", "", total[0]);
-    const series = [...new Set([...text.matchAll(/(?:name|value)=["']?([a-z0-9]{2,12})["']?[^>]*>\s*([^<]{3,60})</gi)].map((m) => m[1] + "=" + m[2].trim()))];
-    say("official expansion filter options (sample)", String(series.length), series.slice(0, 80).join("  "));
-    if (links.length) {
-      const d = await get(OFFICIAL + "/series/" + links[0] + "/");
-      say("official card page", d.r.url, `HTTP ${d.r.status} · ${d.text.length} chars · ${d.ms} ms · looks blocked: ${blocked(d.text)}`);
-      const pick = (re: RegExp) => (d.text.match(re)?.[1] ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-      say("official card page content", links[0], {
-        title: pick(/<title>([\s\S]*?)<\/title>/i),
-        h1: pick(/<h1[^>]*>([\s\S]*?)<\/h1>/i),
-        stats: pick(/class="stats-footer"[^>]*>([\s\S]*?)<\/div>/i),
-        image: d.text.match(/https?:\/\/[^"' ]+\.(?:png|jpg)/i)?.[0] ?? "",
-        around_number: pick(/(\d{1,3}\/\d{1,3}[^<]{0,80})/),
-      });
-      const page2 = await get(OFFICIAL + "/2?cardName=&format=unlimited");
-      const links2 = [...new Set([...page2.text.matchAll(/pokemon-cards\/series\/([a-z0-9.\-]+)\/([a-z0-9.\-]+)\/?/gi)].map((m) => m[1] + "/" + m[2]))];
-      say("official page 2", page2.r.url, `HTTP ${page2.r.status} · ${links2.length} card links · first: ${links2.slice(0, 5).join("  ")}`);
-    }
-  } catch (e) {
-    say("official failed", OFFICIAL, String((e as Error)?.message ?? e));
+  const onlyTcgdex = ids.filter((id) => !covered.has(id) && !(details[id]?.releaseDate && new Date(details[id].releaseDate) >= cutoff));
+  if (!crawl.excluded_done && onlyTcgdex.length) {
+    const rows = onlyTcgdex.map((id) => ({ game: "pokemon", set_code: id, reason: "Not on the official English card list (only on TCGdex)" }));
+    await sql`insert into excluded_sets ${sql(rows)} on conflict do nothing`;
+    await sql`update pokemon_crawl set excluded_done = true where id = 1`;
+    notes.push(["Sets only on TCGdex were put in Excluded sets — bring any back in Admin → Set menu",
+                onlyTcgdex.length + " sets", onlyTcgdex.map((id) => id + " " + (details[id]?.name ?? "")).join(" · ")]);
   }
-
-  // ── 2. TCGdex ──────────────────────────────────────────────
-  try {
-    const json = { ...UA, Accept: "application/json" };
-    const s = await get(TCGDEX + "/sets", json);
-    const sets = JSON.parse(s.text);
-    say("TCGdex sets", TCGDEX + "/sets", `HTTP ${s.r.status} · ${Array.isArray(sets) ? sets.length : "?"} sets · ${s.ms} ms`);
-    say("TCGdex set list sample", "", Array.isArray(sets) ? [...sets.slice(0, 5), ...sets.slice(-8)] : sets);
-    const last = Array.isArray(sets) ? sets.filter((x: any) => /^(sv|me)/i.test(x.id)).slice(-1)[0] ?? sets.slice(-1)[0] : null;
-    if (last) {
-      const one = await get(TCGDEX + "/sets/" + last.id, json);
-      const set = JSON.parse(one.text);
-      say("TCGdex one set", last.id, `HTTP ${one.r.status} · ${one.ms} ms · keys: ${Object.keys(set).join(", ")}`);
-      say("TCGdex set details", last.id, { name: set.name, releaseDate: set.releaseDate, serie: set.serie, cardCount: set.cardCount, firstCards: (set.cards ?? []).slice(0, 3) });
-      const firstCard = (set.cards ?? [])[0];
-      if (firstCard) {
-        const c = await get(TCGDEX + "/cards/" + firstCard.id, json);
-        const card = JSON.parse(c.text);
-        say("TCGdex one card", firstCard.id, `HTTP ${c.r.status} · ${c.ms} ms · keys: ${Object.keys(card).join(", ")}`);
-        say("TCGdex card details", firstCard.id, { name: card.name, localId: card.localId, rarity: card.rarity, category: card.category,
-          variants: card.variants, variants_detailed: card.variants_detailed, image: card.image, types: card.types, set: card.set?.id });
-      }
-    }
-    const old = await get(TCGDEX + "/cards/base1-4", json);
-    say("TCGdex old card (Base Set Charizard)", "base1-4", old.r.ok ? JSON.parse(old.text).variants : `HTTP ${old.r.status}`);
-    const t0 = Date.now();
-    await Promise.all(["swsh3", "sv03.5", "base1"].map((id) => fetch(TCGDEX + "/sets/" + id, { headers: json }).then((r) => r.text())));
-    say("TCGdex speed: 3 sets at once", "", `${Date.now() - t0} ms`);
-  } catch (e) {
-    say("TCGdex failed", TCGDEX, String((e as Error)?.message ?? e));
-  }
-
+  if (unmapped.length) notes.push(["Official sets with no TCGdex match — their cards come from the official site only (no versions); rename them in Set menu",
+                                   unmapped.length + " sets", unmapped.join(" · ")]);
+  const excluded = new Set((await sql`select set_code from excluded_sets where game = 'pokemon'`).map((x) => x.set_code));
+  const recent = new Date(); recent.setDate(recent.getDate() - RECENT_DAYS);
+  const known = new Set((await sql`select code from sets where game = 'pokemon'`).map((x) => x.code));
+  const queue = ids.filter((id) => !excluded.has(id) && (setup || mode === "full" || !known.has(id) ||
+    !details[id]?.releaseDate || new Date(details[id].releaseDate) >= recent));
+  const newOnes = ids.filter((id) => !covered.has(id) && !excluded.has(id) && !onlyTcgdex.includes(id) && !known.has(id));
+  if (newOnes.length) notes.push(["New sets from TCGdex (not yet on the official list) — check they're English releases",
+                                  newOnes.length + " sets", newOnes.map((id) => id + " " + (details[id]?.name ?? "")).join(" · ")]);
+  // set list, in release order
+  const ordered = ids.filter((id) => details[id]).sort((a, b) => String(details[a].releaseDate ?? "9999").localeCompare(String(details[b].releaseDate ?? "9999")));
+  const hints: SetHint[] = ordered.map((id, i) => ({ code: id, name: String(details[id].name ?? id), set_group: String(details[id].serie?.name ?? "Other"),
+                                                    sort_order: (i + 1) * 10, release_date: details[id].releaseDate ?? null }));
+  await stageSets(run, "pokemon", hints);
   await review(run, "pokemon", notes);
-  await sql`select fail_sync(${run}, ${"Probe only — no cards changed. See Admin → Review (lines starting with Pokémon probe)."})`;
-  console.log(`✓ pokemon probe #${run}: ${notes.length} lines written to Review`);
+  await sql`update sync_runs set stats = stats || ${sql.json({ queue, covered: Object.fromEntries(covered), total_sets: queue.length,
+                                                       unmapped: unmappedCodes })} where id = ${run}`;
+}
+
+/** Reads queued TCGdex sets (every card, for its versions) until the time budget is used. true = more to do. */
+async function readTcgdex(run: number, t0: number) {
+  const [r] = await sql`select stats from sync_runs where id = ${run}`;
+  let queue: string[] = r.stats.queue ?? [];
+  const covered: Record<string, string[]> = r.stats.covered ?? {};
+  const notes: [string, string, string][] = [];
+  while (queue.length && Date.now() - t0 < BUDGET_MS) {
+    const id = queue[0];
+    const set = await (await fetch(TCGDEX + "/sets/" + encodeURIComponent(id), { headers: JSON_H })).json();
+    const codes = covered[id] ?? [];
+    const off = codes.length ? await sql`select code, number, name, image from pokemon_official where code = any(${codes})` : [];
+    const offByNum = new Map<string, any>(off.map((o: any) => [numKey(o.number), o]));
+    const brief: any[] = set.cards ?? [];
+    const full: any[] = new Array(brief.length);
+    for (let i = 0; i < brief.length; i += 8) {
+      await Promise.all(brief.slice(i, i + 8).map(async (b, k) => {
+        for (let a = 0; a < 2 && !full[i + k]; a++) {
+          try { const res = await fetch(TCGDEX + "/cards/" + encodeURIComponent(b.id), { headers: JSON_H }); if (res.ok) full[i + k] = await res.json(); }
+          catch (_) { /* retry */ }
+        }
+        full[i + k] ??= b;                                              // fall back to the short entry (no versions)
+      }));
+    }
+    const rows: Row[] = [];
+    const matched = new Set<string>();
+    for (const c of full) {
+      const o = offByNum.get(numKey(c.localId));
+      if (o) matched.add(numKey(c.localId));
+      rows.push(...printsOf(c, { id, name: String(set.name ?? id) }, o));
+    }
+    // on the official site but not on TCGdex: still a card (official data, no versions)
+    const missing = off.filter((o: any) => !matched.has(numKey(o.number)));
+    for (const o of missing) rows.push(row({ card_id: id + "-" + o.number, card_number: id + "-" + o.number, set_code: id, name: o.name,
+                                             image_url: o.image, product: String(set.name ?? id), source: "pokemon.com", variant: "Base" }));
+    if (missing.length) notes.push(["On the official site but not on TCGdex — added without versions", id, missing.map((o: any) => o.number + " " + o.name).slice(0, 60).join(" · ")]);
+    const extra = codes.length ? full.filter((c) => !offByNum.has(numKey(c.localId))).length : 0;
+    if (extra) notes.push(["On TCGdex but not on the official site — added, please check", id, extra + " cards"]);
+    await stage(run, "pokemon", rows);
+    queue = queue.slice(1);
+    await sql`update sync_runs set stats = stats || ${sql.json({ queue, beat: new Date().toISOString() })} where id = ${run}`;
+  }
+  await review(run, "pokemon", notes);
+  console.log(`pokemon #${run}: ${queue.length} TCGdex sets left`);
+  return queue.length > 0;
+}
+
+async function wrapUp(run: number) {
+  // official sets TCGdex doesn't have: their cards straight from the official site (setup and full checks)
+  const [r] = await sql`select mode, stats from sync_runs where id = ${run}`;
+  const codes: string[] = r.stats.unmapped ?? [];
+  if (codes.length && (r.stats.setup || r.mode === "full")) {
+    const off = await sql`select code, number, name, image from pokemon_official where code = any(${codes})`;
+    const excluded = new Set((await sql`select set_code from excluded_sets where game = 'pokemon'`).map((x) => x.set_code));
+    await stageSets(run, "pokemon", codes.filter((c) => !excluded.has(c))
+      .map((c) => ({ code: c, name: "", set_group: "Other", sort_order: 99000 })));       // no name yet → Review asks for one
+    await stage(run, "pokemon", off.filter((o: any) => !excluded.has(o.code)).map((o: any) =>
+      row({ card_id: o.code + "-" + o.number, card_number: o.code + "-" + o.number, set_code: o.code, name: o.name,
+            image_url: o.image, product: o.code, source: "pokemon.com", variant: "Base" })));
+  }
+  const [{ n }] = await sql`select count(*)::int as n from staging where run_id = ${run}`;
+  console.log(`pokemon #${run}: ${n} prints staged → applying`);
+  await finish(run);
 }
