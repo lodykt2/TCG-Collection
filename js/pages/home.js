@@ -3,7 +3,8 @@
 //  database. Stage 6 adds "Almost complete" and "Latest new cards".
 // ============================================================
 import { h, fmt, pct } from "../ui.js";
-import { icon } from "../components/icons.js";
+import { gameIcon } from "../components/icons.js";
+import { gameMeta } from "../games.js";
 import { GAMES } from "../games.js";
 import { link } from "../router.js";
 import { state, loadSetProgress, loadLog, loadGame, loadOwnedDaily } from "../store.js";
@@ -36,7 +37,7 @@ function drawExtras(box, sets, log) {
       h("div", { class: "row" }, h("h2", { class: "section-title" }, "Almost complete"), h("span", { class: "spacer" }),
         h("span", { class: "mono muted" }, "fewest cards missing")),
       almost.map((s) => h("div", { class: "almost-row" },
-        icon(s.game, state.settings.accents[s.game], 18),
+        gameIcon(gameMeta(s.game), state.settings.accents[s.game], 18),
         h("span", { class: "mono muted almost-code" }, s.set_code),
         h("span", { class: "almost-name" }, s.set_name),
         h("span", { class: "bar thin almost-bar" }, h("span", { style: { width: pct(s.collected, s.cards) + "%", background: state.settings.accents[s.game] } })),
@@ -68,7 +69,7 @@ function drawProgress(box, daily) {
       const x = H[g.id], color = state.settings.accents[g.id] || g.color;
       const change = x.last30 === 0 ? "no change in 30 days" : (x.last30 > 0 ? "+" : "") + fmt(x.last30) + " in the last 30 days";
       return h("div", { class: "progress-card" },
-        h("div", { class: "row" }, icon(g.id, color, 18), h("span", { class: "strong" }, g.label), h("span", { class: "spacer" }),
+        h("div", { class: "row" }, gameIcon(g, color, 18), h("span", { class: "strong" }, g.label), h("span", { class: "spacer" }),
           h("span", { class: "big-small" }, fmt(current[g.id]))),
         h("span", { class: "small " + (x.last30 > 0 ? "ok-text" : "muted") }, change),
         lineChart(x.points, { color, label: g.label + ": owned prints over the last 90 days, now " + current[g.id] }),
@@ -117,7 +118,7 @@ function homeTop() {
         const color = state.settings.accents[g.id];
         const p = pct(r.collected, r.cards);
         return h("a", { class: "panel game-card", href: link(g.id), style: { borderColor: color + "55" } },
-          h("span", { class: "row" }, icon(g.id, color, 26), h("span", { class: "game-name" }, g.label),
+          h("span", { class: "row" }, gameIcon(g, color, 26), h("span", { class: "game-name" }, g.label),
             h("span", { class: "spacer" }), h("span", { class: "game-pct", style: { color } }, p + "%")),
           h("span", { class: "bar thin" }, h("span", { style: { width: p + "%", background: color } })),
           h("span", { class: "row muted small" },

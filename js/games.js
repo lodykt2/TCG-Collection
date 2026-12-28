@@ -29,14 +29,19 @@ use(Array.isArray(cached) && cached.length ? cached
 
 /** Fetch the current list. If the database can't say (or isn't set up for it yet), keep the one we have. */
 export async function loadGames() {
-  let { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,schedule_note,set_grouping").order("sort_order");
-  if (error && /set_grouping/.test(error.message || ""))          // before games_series.sql has run
-    ({ data, error } = await sb.from("games").select("id,name,sort_order,color,visible,schedule_note").order("sort_order"));
+  // newest columns first; if the database doesn't have them yet (an SQL file not run), ask for fewer
+  let data = null, error = null;
+  for (const cols of ["id,name,sort_order,color,visible,schedule_note,set_grouping,icon,icon_url",
+                      "id,name,sort_order,color,visible,schedule_note,set_grouping",
+                      "id,name,sort_order,color,visible,schedule_note"]) {
+    ({ data, error } = await sb.from("games").select(cols).order("sort_order"));
+    if (!error || !/column/i.test(error.message || "")) break;
+  }
   if (error || !data || !data.length) return false;
   const configColor = (id) => (FROM_CONFIG.find((g) => g.id === id) || {}).color;
   use(data.map((r) => ({ id: r.id, label: r.name, color: r.color || configColor(r.id) || GREY,
                          visible: r.visible !== false, sort_order: r.sort_order, note: r.schedule_note || "",
-                         grouping: r.set_grouping || "code" })));
+                         grouping: r.set_grouping || "code", icon: r.icon || "", iconUrl: r.icon_url || "" })));
   try { localStorage.setItem(CACHE, JSON.stringify(ALL_GAMES)); } catch (_) { /* private mode */ }
   return true;
 }

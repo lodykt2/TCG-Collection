@@ -5,7 +5,8 @@
 // ============================================================
 import { h, fmt, errorBox } from "../ui.js";
 import { cardImage } from "../images.js";
-import { icon } from "../components/icons.js";
+import { gameIcon } from "../components/icons.js";
+import { gameMeta } from "../games.js";
 import { GAMES } from "../games.js";
 import { state, loadLog, loadGame, pendingCount } from "../store.js";
 import { link } from "../router.js";
@@ -83,7 +84,7 @@ export function changelogPage() {
         if (open.has(g.key)) open.delete(g.key); else open.add(g.key);
         sessionStorage.setItem("log:open", JSON.stringify([...open])); draw(); } },
       h("span", { class: "mono muted log-date" }, shortDay(g.day)),
-      icon(g.game, state.settings.accents[g.game] || "#999", 20),
+      gameIcon(gameMeta(g.game), state.settings.accents[g.game] || "#999", 20),
       h("span", { class: "log-title" }, gameLabel(g.game) + " · " + title(g)),
       h("span", { class: "spacer" }),
       h("span", { "aria-hidden": "true", class: "muted" }, isOpen ? "▴" : "▾"));

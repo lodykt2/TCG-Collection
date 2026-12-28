@@ -509,3 +509,12 @@ p.empty { padding: 40px; text-align: center; color: var(--muted); }
 
 .color-input { width: 2.4em; height: 2em; padding: 0; border: 1px solid var(--line, #333); border-radius: 6px; background: none; }
 .admin-row.is-hidden { opacity: 0.6; }
+
+.icon-img { object-fit: contain; border-radius: 3px; }
+.icon-pick { padding: 4px 8px; }
+.icon-pick.on { outline: 2px solid var(--accent, #60a5fa); }
+.icon-picker { margin: 0 0 8px 0; }
+.icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px; }
+.icon-choice { padding: 8px; display: flex; justify-content: center; }
+.icon-choice.on { outline: 2px solid var(--accent, #60a5fa); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

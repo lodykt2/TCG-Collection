@@ -2,7 +2,7 @@
 //  topbar.js — the header and the navigation tabs (layout A).
 // ============================================================
 import { h, fmt } from "../ui.js";
-import { icon } from "./icons.js";
+import { icon, gameIcon } from "./icons.js";
 import { GAMES } from "../games.js";
 import { link } from "../router.js";
 import { state, progressFor, signOut } from "../store.js";
@@ -29,7 +29,7 @@ export function topbar(route) {
     const color = state.settings.accents[g.id] || g.color;
     return h("a", { class: "tab" + (active ? " active" : ""), href: link(g.id), style: active ? { borderBottomColor: color } : null,
                     "aria-current": active ? "page" : null },
-      icon(g.id, color), g.label,
+      gameIcon(g, color), g.label,
       p && h("span", { class: "tab-count" }, fmt(p.collected) + "/" + fmt(p.cards)));
   };
 

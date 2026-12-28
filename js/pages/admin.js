@@ -5,6 +5,7 @@
 // ============================================================
 import { h, fmt, toast, errorBox } from "../ui.js";
 import { ALL_GAMES, loadGames, gameMeta } from "../games.js";
+import { gameIcon, ICON_CHOICES } from "../components/icons.js";
 import { sb, explain } from "../supabase.js";
 import { state, refreshGame, loadProgress, loadSets, loadGame, saveSettings } from "../store.js";
 import { groupSets, autoGroup } from "../lib/set-groups.js";
@@ -189,10 +190,11 @@ export function adminPage() {
   }
 
   // ── Games: which games the dashboard shows (for everyone), their names, colors and order ──
+  let iconPickerFor = null;
   async function gamesSection() {
-    const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,set_grouping").order("sort_order");
+    const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,set_grouping,icon,icon_url").order("sort_order");
     if (error) {
-      if (/visible|color|set_grouping/.test(error.message || "")) return h("p", { class: "muted" }, "Run games_series.sql in Supabase first, then reload.");
+      if (/visible|color|set_grouping|icon/.test(error.message || "")) return h("p", { class: "muted" }, "Run games_icons.sql in Supabase first, then reload.");
       throw error;
     }
     const after = async (message) => {
@@ -228,16 +230,61 @@ export function adminPage() {
           h("option", { value: "code", selected: (g.set_grouping || "code") === "code" }, "Sets by code letters"),
           h("option", { value: "series", selected: g.set_grouping === "series" }, "Sets by series"));
         grouping.addEventListener("change", () => save(g.id, { set_grouping: grouping.value }, "Set menu grouping saved"));
+        const iconBtn = h("button", { class: "btn icon-pick" + (iconPickerFor === g.id ? " on" : ""), "aria-label": "Icon of " + g.name,
+                                      "aria-expanded": String(iconPickerFor === g.id), title: "Choose an icon",
+                                      onClick: () => { iconPickerFor = iconPickerFor === g.id ? null : g.id; show(); } },
+          gameIcon({ id: g.id, icon: g.icon, iconUrl: g.icon_url }, g.color || gameMeta(g.id).color, 20));
         return h("div", { class: "admin-row" + (g.visible ? "" : " is-hidden") },
-          h("span", { class: "mono w-id" }, g.id), name, color, grouping,
+          h("span", { class: "mono w-id" }, g.id), iconBtn, name, color, grouping,
           h("span", { class: "grow muted small" }, g.visible ? "shown on the dashboard" : "hidden"),
           h("button", { class: "btn", disabled: i === 0, "aria-label": "Move " + g.name + " up", onClick: () => move(i, -1) }, "↑"),
           h("button", { class: "btn", disabled: i === data.length - 1, "aria-label": "Move " + g.name + " down", onClick: () => move(i, 1) }, "↓"),
           h("button", { class: g.visible ? "btn" : "btn btn-accent",
                         onClick: () => save(g.id, { visible: !g.visible }, g.name + (g.visible ? " hidden" : " shown on the dashboard")) },
             g.visible ? "Hide" : "Show"));
-      }),
+      }).flatMap((rowEl, i) => (iconPickerFor === data[i].id ? [rowEl, iconPicker(data[i])] : [rowEl])),
       h("p", { class: "muted small" }, "A new game appears here, hidden, once its setup has run. Sync it and check it, then press Show."));
+  }
+
+  // the symbol grid + your own picture, for one game
+  function iconPicker(g) {
+    const color = g.color || gameMeta(g.id).color;
+    const choose = async (change, message) => {
+      const { error: e } = await sb.from("games").update(change).eq("id", g.id);
+      if (e) { toast("Not saved: " + explain(e), "err"); return; }
+      await loadGames(); await loadProgress(); toast(message); show();
+    };
+    const removeFile = (url) => {
+      const path = String(url || "").split("/game-icons/")[1];
+      if (path) sb.storage.from("game-icons").remove([decodeURIComponent(path.split("?")[0])]).catch(() => {});
+    };
+    const file = h("input", { type: "file", accept: "image/png,image/svg+xml,image/webp,image/jpeg", class: "visually-hidden",
+                              "aria-label": "Upload a picture for " + g.name });
+    file.addEventListener("change", async () => {
+      const f = file.files && file.files[0];
+      if (!f) return;
+      if (f.size > 256 * 1024) { toast("That picture is over 256 KB — please use a smaller one.", "err"); return; }
+      const ext = { "image/png": "png", "image/svg+xml": "svg", "image/webp": "webp", "image/jpeg": "jpg" }[f.type];
+      if (!ext) { toast("Please use a PNG, SVG, WebP or JPEG picture.", "err"); return; }
+      const path = g.id + "-" + Date.now() + "." + ext;
+      const { error: e } = await sb.storage.from("game-icons").upload(path, f, { contentType: f.type, cacheControl: "31536000", upsert: false });
+      if (e) { toast("Upload failed: " + explain(e), "err"); return; }
+      const url = sb.storage.from("game-icons").getPublicUrl(path).data.publicUrl;
+      removeFile(g.icon_url);
+      await choose({ icon_url: url }, "Picture saved for " + g.name);
+    });
+    return h("div", { class: "panel icon-picker stack-tight" },
+      h("span", { class: "muted small" }, "Symbol for " + g.name + (g.icon_url ? " (used only if your picture can't load)" : "") + ":"),
+      h("div", { class: "icon-grid", role: "group", "aria-label": "Symbols" }, ICON_CHOICES.map((name) =>
+        h("button", { class: "btn icon-choice" + ((g.icon || "") === name ? " on" : ""), title: name, "aria-label": name,
+                      "aria-pressed": String((g.icon || "") === name), onClick: () => choose({ icon: name }, "Symbol saved") },
+          gameIcon({ id: "", icon: name }, color, 22)))),
+      h("div", { class: "row wrap" },
+        h("button", { class: "btn", onClick: () => file.click() }, g.icon_url ? "Replace picture…" : "Upload your own picture…"),
+        g.icon_url && h("button", { class: "btn", onClick: () => { removeFile(g.icon_url); choose({ icon_url: "" }, "Picture removed — the symbol is used again"); } },
+          "Remove picture"),
+        h("span", { class: "muted small" }, "PNG, SVG, WebP or JPEG · up to 256 KB · square works best"),
+        file));
   }
 
   // ── Restore points ──
