@@ -9,6 +9,8 @@
 //  Japanese-only) go into Excluded sets; bring any back in Admin → Set menu.
 //  First sync and the monthly check read every set; weekly syncs (Saturdays)
 //  read the sets from the last few months, upcoming ones and new ones.
+//  Promo and event products (Black Star Promos, McDonald's, Prize Packs, trainer kits…)
+//  are skipped: only cards from sets are collected.
 //  Official names and pictures win when the table pokemon_official has them
 //  (it is empty unless they're imported later).
 // ============================================================
@@ -24,6 +26,8 @@ const TCGDEX = "https://api.tcgdex.net/v2/en";
 const BUDGET_MS = 45_000;             // work per call; then the next call continues (far below Supabase's limits)
 const CARD_BUDGET = 1500;             // at most this many cards' details per call (keeps processing time low)
 const GRAPHQL = "https://api.tcgdex.net/v2/graphql";
+/** Promo and event products — you only collect cards from sets, so these are skipped (once; bring one back and it stays). */
+export const PROMO_EVENT = /(black star|promo|ma?cdonald|trick or trade|prize pack|^pop( |$)|trainer kit|basic energ|energies|best of game|southern islands|futsal|rumble|creator pack|trading card game classic|miscellaneous)/i;
 const RECENT_DAYS = 150;              // weekly syncs re-read sets released in this window (and upcoming ones)
 const BROWSER = { ...UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" };
 const JSON_H = { ...UA, Accept: "application/json" };
@@ -206,6 +210,17 @@ async function planTcgdex(run: number, mode: string, setup: boolean) {
   for (const o of official) {
     const id = mapSet(o.code, ids);
     if (id) (covered[id] ??= []).push(o.code); else unmappedCodes.push(o.code);
+  }
+  // promo and event products: put in Excluded sets the first time they're seen (a set you bring back stays back)
+  const [mem] = await sql`select to_jsonb(p) as j from pokemon_crawl p where id = 1`;
+  const handled = new Set<string>(mem?.j?.auto_excluded ?? []);
+  const skip = sets.filter((x) => PROMO_EVENT.test(String(x.name ?? "")) && !handled.has(String(x.id))).map((x) => String(x.id));
+  if (skip.length && mem?.j && "auto_excluded" in mem.j) {
+    await sql`insert into excluded_sets ${sql(skip.map((id) => ({ game: "pokemon", set_code: id, reason: "Promo / event product (set cards only)" })))}
+              on conflict do nothing`;
+    await sql`update pokemon_crawl set auto_excluded = auto_excluded || ${skip}::text[] where id = 1`;
+    await review(run, "pokemon", [["Promo / event products skipped (set cards only) — bring any back in Admin → Set menu",
+                                   skip.length + " sets", skip.map((id) => id + " " + (sets.find((x) => String(x.id) === id)?.name ?? "")).join(" · ")]]);
   }
   const excluded = new Set((await sql`select set_code from excluded_sets where game = 'pokemon'`).map((x) => x.set_code));
   const known = await sql`select code, release_date from sets where game = 'pokemon'`;
