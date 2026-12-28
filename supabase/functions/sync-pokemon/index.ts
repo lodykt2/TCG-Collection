@@ -26,6 +26,21 @@ const RECENT_DAYS = 150;              // weekly syncs re-read sets released in t
 const BROWSER = { ...UA, Accept: "text/html,application/xhtml+xml", "Accept-Language": "en-US,en;q=0.9" };
 const JSON_H = { ...UA, Accept: "application/json" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Every request gives up after 20 seconds, so one slow answer can't stall the whole sync. */
+const fetchT = (url: string, init: RequestInit = {}) => fetch(url, { ...init, signal: AbortSignal.timeout(20_000) });
+const tcgdexJson = async (path: string) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const res = await fetchT(TCGDEX + path, { headers: JSON_H });
+      if (res.ok) return await res.json();
+      if (res.status === 404) return null;
+      throw new Error("HTTP " + res.status);
+    } catch (e) {
+      if (attempt >= 3) throw new Error(`TCGdex ${path}: ${(e as Error)?.message ?? e}`);
+      await sleep(2000 * attempt);
+    }
+  }
+};
 
 serveSync("pokemon", (run, mode, token) => start(run, mode, token), (run, token) => step(run, token));
 
@@ -111,6 +126,9 @@ export function printsOf(card: any, set: { id: string; name: string }, official?
 // ── THE RUN ───────────────────────────────────────────────────
 
 async function start(run: number, mode: string, token: string) {
+  await sql`update sync_runs set status = 'failed', finished_at = now(), message = 'Stopped answering (no progress for 10 minutes)'
+             where game = 'pokemon' and status = 'running' and id <> ${run}
+               and coalesce((stats->>'beat')::timestamptz, started_at) < now() - interval '10 minutes'`;
   const [busy] = await sql`
     select id from sync_runs where game = 'pokemon' and status = 'running' and id <> ${run}
        and coalesce((stats->>'beat')::timestamptz, started_at) > now() - interval '5 minutes'`;
@@ -129,7 +147,7 @@ async function step(run: number, token: string) {
   const more = await readTcgdex(run, t0);
   if (!more) return wrapUp(run);
   await sql`update sync_runs set stats = stats || ${sql.json({ beat: new Date().toISOString() })} where id = ${run}`;
-  await fetch(SELF_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-sync-token": token },
+  await fetchT(SELF_URL, { method: "POST", headers: { "Content-Type": "application/json", "x-sync-token": token },
                           body: JSON.stringify({ run_id: run }) });
 }
 
@@ -143,7 +161,7 @@ async function englishSets(run: number, ids: string[]) {
   const [c] = await sql`select english_codes from pokemon_crawl where id = 1`;
   if (c?.english_codes?.length) return c.english_codes as string[];
   try {
-    const res = await fetch(OFFICIAL + "/" + OFFICIAL_QUERY, { headers: BROWSER });
+    const res = await fetchT(OFFICIAL + "/" + OFFICIAL_QUERY, { headers: BROWSER });
     const codes = res.status === 200 ? officialSetCodes(await res.text(), ids) : [];
     if (codes.length >= 20) {
       await sql`insert into pokemon_crawl (id, english_codes, english_read_at) values (1, ${codes}, now())
@@ -160,7 +178,7 @@ async function englishSets(run: number, ids: string[]) {
 
 /** Decides which TCGdex sets this run reads, and stages the set list. */
 async function planTcgdex(run: number, mode: string, setup: boolean) {
-  const sets: any[] = await (await fetch(TCGDEX + "/sets", { headers: JSON_H })).json();
+  const sets: any[] = await tcgdexJson("/sets");
   const ids = sets.map((s) => String(s.id));
   const english = await englishSets(run, ids);
   const official = await sql`select code, count(*)::int as n from pokemon_official group by code`;     // only if imported
@@ -174,9 +192,10 @@ async function planTcgdex(run: number, mode: string, setup: boolean) {
   }
   // release dates: the set list has none, so read each set's details lightly (in groups of 10)
   const details: Record<string, any> = {};
+  await sql`update sync_runs set stats = stats || ${sql.json({ beat: new Date().toISOString(), step: "reading the set list" })} where id = ${run}`;
   for (let i = 0; i < ids.length; i += 10) {
     await Promise.all(ids.slice(i, i + 10).map(async (id) => {
-      try { details[id] = await (await fetch(TCGDEX + "/sets/" + encodeURIComponent(id), { headers: JSON_H })).json(); } catch (_) { /* below */ }
+      try { details[id] = await tcgdexJson("/sets/" + encodeURIComponent(id)); } catch (_) { /* a set without details still gets read later */ }
     }));
   }
   const [crawl] = await sql`select english_read_at, excluded_done from pokemon_crawl where id = 1`;
@@ -226,7 +245,7 @@ async function readTcgdex(run: number, t0: number) {
   const notes: [string, string, string][] = [];
   while (queue.length && Date.now() - t0 < BUDGET_MS) {
     const id = queue[0];
-    const set = await (await fetch(TCGDEX + "/sets/" + encodeURIComponent(id), { headers: JSON_H })).json();
+    const set = (await tcgdexJson("/sets/" + encodeURIComponent(id))) ?? { name: id, cards: [] };
     const codes = covered[id] ?? [];                                  // official codes with imported cards (usually none)
     const off = codes.length ? await sql`select code, number, name, image from pokemon_official where code = any(${codes})` : [];
     const offByNum = new Map<string, any>(off.map((o: any) => [numKey(o.number), o]));
@@ -235,8 +254,8 @@ async function readTcgdex(run: number, t0: number) {
     for (let i = 0; i < brief.length; i += 8) {
       await Promise.all(brief.slice(i, i + 8).map(async (b, k) => {
         for (let a = 0; a < 2 && !full[i + k]; a++) {
-          try { const res = await fetch(TCGDEX + "/cards/" + encodeURIComponent(b.id), { headers: JSON_H }); if (res.ok) full[i + k] = await res.json(); }
-          catch (_) { /* retry */ }
+          try { const res = await fetchT(TCGDEX + "/cards/" + encodeURIComponent(b.id), { headers: JSON_H }); if (res.ok) full[i + k] = await res.json(); }
+          catch (_) { /* retry once, then the short entry is used */ }
         }
         full[i + k] ??= b;                                              // fall back to the short entry (no versions)
       }));
