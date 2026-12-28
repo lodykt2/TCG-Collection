@@ -11,7 +11,7 @@ import { layoutBinder } from "../lib/binder-layout.js";
 import { sb, explain } from "../supabase.js";
 import { buildPdf, sheetsNeeded, PER_SHEET } from "../lib/pdf.js";
 import { loadMany, download } from "../lib/image-data.js";
-import { GAMES } from "../games.js";
+import { GAMES, gameMeta } from "../games.js";
 import { createProgress } from "./progress.js";
 import { createSetPicker, toTree } from "./set-picker.js";
 import { groupSets } from "../lib/set-groups.js";
@@ -168,7 +168,7 @@ export async function openPrintWindow({ game, mode = "full", source, preselect =
   // set menu (grouped like the collection's) + your binders as one more group
   const prefix = (tree) => tree.map((n) => n.type === "item" ? { ...n, value: "set:" + n.value }
     : { ...n, items: n.items.map((i) => ({ ...i, value: "set:" + i.value })) });
-  const tree = prefix(toTree(groupSets(setsWithCards, (state.settings.setGroups || {})[game])));
+  const tree = prefix(toTree(groupSets(setsWithCards, (state.settings.setGroups || {})[game], gameMeta(game).grouping)));
   if (binders.length) tree.push({ type: "group", key: "__binders", label: "Binders (" + binders.length + ")",
                                   items: binders.map((b) => ({ value: "binder:" + b.id, label: b.name })) });
   const sourcePicker = createSetPicker(tree, { ariaLabel: "Cards from",

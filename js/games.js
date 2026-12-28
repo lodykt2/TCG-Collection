@@ -29,11 +29,14 @@ use(Array.isArray(cached) && cached.length ? cached
 
 /** Fetch the current list. If the database can't say (or isn't set up for it yet), keep the one we have. */
 export async function loadGames() {
-  const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,schedule_note").order("sort_order");
+  let { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,schedule_note,set_grouping").order("sort_order");
+  if (error && /set_grouping/.test(error.message || ""))          // before games_series.sql has run
+    ({ data, error } = await sb.from("games").select("id,name,sort_order,color,visible,schedule_note").order("sort_order"));
   if (error || !data || !data.length) return false;
   const configColor = (id) => (FROM_CONFIG.find((g) => g.id === id) || {}).color;
   use(data.map((r) => ({ id: r.id, label: r.name, color: r.color || configColor(r.id) || GREY,
-                         visible: r.visible !== false, sort_order: r.sort_order, note: r.schedule_note || "" })));
+                         visible: r.visible !== false, sort_order: r.sort_order, note: r.schedule_note || "",
+                         grouping: r.set_grouping || "code" })));
   try { localStorage.setItem(CACHE, JSON.stringify(ALL_GAMES)); } catch (_) { /* private mode */ }
   return true;
 }

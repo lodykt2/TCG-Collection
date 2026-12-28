@@ -10,7 +10,7 @@ import { openDeckList } from "../components/deck-list.js";
 import { createSetPicker, toTree } from "../components/set-picker.js";
 import { groupSets } from "../lib/set-groups.js";
 import { createDrawer } from "../components/prints-drawer.js";
-import { GAMES } from "../games.js";
+import { GAMES, gameMeta } from "../games.js";
 import { state, loadGame, loadSets, bulkSetOwned, setOwned } from "../store.js";
 import { explain } from "../supabase.js";
 
@@ -45,7 +45,7 @@ export function collectionPage(game) {
     let t = null;
     search.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => { filters.q = search.value; apply(); }, 150); });
 
-    const setPicker = createSetPicker(toTree(groupSets(sets.filter((s) => setHasCards(s.code)), (state.settings.setGroups || {})[game])),
+    const setPicker = createSetPicker(toTree(groupSets(sets.filter((s) => setHasCards(s.code)), (state.settings.setGroups || {})[game], gameMeta(game).grouping)),
                                       { value: filters.set, allLabel: "All sets", onChange: (v) => { filters.set = v; apply(); } });
     const setSelect = setPicker.el;
     const rarities = [...new Set(data.cards.filter((c) => isShown(c, state.settings)).map((c) => c.rarity).filter(Boolean))].sort();

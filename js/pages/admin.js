@@ -7,7 +7,7 @@ import { h, fmt, toast, errorBox } from "../ui.js";
 import { ALL_GAMES, loadGames, gameMeta } from "../games.js";
 import { sb, explain } from "../supabase.js";
 import { state, refreshGame, loadProgress, loadSets, loadGame, saveSettings } from "../store.js";
-import { groupSets, autoKey } from "../lib/set-groups.js";
+import { groupSets, autoGroup } from "../lib/set-groups.js";
 import { checkImages, browserLoader } from "../lib/image-check.js";
 import { proxied } from "../images.js";
 import { createProgress } from "../components/progress.js";
@@ -190,9 +190,9 @@ export function adminPage() {
 
   // ── Games: which games the dashboard shows (for everyone), their names, colors and order ──
   async function gamesSection() {
-    const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible").order("sort_order");
+    const { data, error } = await sb.from("games").select("id,name,sort_order,color,visible,set_grouping").order("sort_order");
     if (error) {
-      if (/visible|color/.test(error.message || "")) return h("p", { class: "muted" }, "Run games_visibility.sql in Supabase first, then reload.");
+      if (/visible|color|set_grouping/.test(error.message || "")) return h("p", { class: "muted" }, "Run games_series.sql in Supabase first, then reload.");
       throw error;
     }
     const after = async (message) => {
@@ -224,8 +224,12 @@ export function adminPage() {
         const color = h("input", { type: "color", class: "color-input", value: g.color || gameMeta(g.id).color, "aria-label": "Color of " + g.name,
                                    title: "Default color (each viewer can still pick their own in Settings)" });
         color.addEventListener("change", () => save(g.id, { color: color.value }, "Color saved"));
+        const grouping = h("select", { class: "input slim", "aria-label": "How " + g.name + "'s sets are grouped", title: "How the set menu groups this game's sets" },
+          h("option", { value: "code", selected: (g.set_grouping || "code") === "code" }, "Sets by code letters"),
+          h("option", { value: "series", selected: g.set_grouping === "series" }, "Sets by series"));
+        grouping.addEventListener("change", () => save(g.id, { set_grouping: grouping.value }, "Set menu grouping saved"));
         return h("div", { class: "admin-row" + (g.visible ? "" : " is-hidden") },
-          h("span", { class: "mono w-id" }, g.id), name, color,
+          h("span", { class: "mono w-id" }, g.id), name, color, grouping,
           h("span", { class: "grow muted small" }, g.visible ? "shown on the dashboard" : "hidden"),
           h("button", { class: "btn", disabled: i === 0, "aria-label": "Move " + g.name + " up", onClick: () => move(i, -1) }, "↑"),
           h("button", { class: "btn", disabled: i === data.length - 1, "aria-label": "Move " + g.name + " down", onClick: () => move(i, 1) }, "↓"),
@@ -334,14 +338,16 @@ export function adminPage() {
     const namesEl = h("div", { class: "stack" });
 
     const drawPreview = () => {
-      const tree = groupSets(withCards, { codes, names });
+      const by = gameMeta(menuGame).grouping;
+      const tree = groupSets(withCards, { codes, names }, by);
       preview.replaceChildren(h("span", { class: "eyebrow" }, "The menu will look like this"),
         ...tree.map((n) => n.type === "item" ? h("div", { class: "mono small" }, n.label)
           : h("div", { class: "small" }, h("span", { class: "strong" }, "▸ " + n.label), h("div", { class: "muted mono" }, n.items.map((i) => i.code).join(", ")))));
       const keys = tree.filter((n) => n.type === "group").map((n) => n.key);
       namesEl.replaceChildren(...keys.map((k) => {
-        const auto = (() => { const m = withCards.filter((x) => (codes[x.code] || autoKey(x.code)).toUpperCase() === k);
-                              const kinds = [...new Set(m.map((x) => x.set_group).filter(Boolean))]; return kinds.length === 1 ? kinds[0] + " · " + k : k; })();
+        const auto = (() => { const m = withCards.filter((x) => (codes[x.code] || autoGroup(x, by)).toUpperCase() === k);
+                              const kinds = [...new Set(m.map((x) => x.set_group).filter(Boolean))];
+                              return kinds.length === 1 ? (kinds[0].toUpperCase() === k ? kinds[0] : kinds[0] + " · " + k) : k; })();
         const input = h("input", { class: "input slim", value: names[k] || "", placeholder: auto, "aria-label": "Name of group " + k });
         input.addEventListener("input", () => { if (input.value.trim()) names[k] = input.value.trim(); else delete names[k]; drawPreview(); });
         return h("label", { class: "row wrap" }, h("span", { class: "mono w-id" }, k), input);
@@ -349,10 +355,11 @@ export function adminPage() {
     };
 
     const rows = withCards.map((st) => {
-      const input = h("input", { class: "input slim group-input", value: codes[st.code] || "", placeholder: autoKey(st.code), "aria-label": "Group for " + st.code });
+      const autoOf = autoGroup(st, gameMeta(menuGame).grouping);
+      const input = h("input", { class: "input slim group-input", value: codes[st.code] || "", placeholder: autoOf, "aria-label": "Group for " + st.code });
       input.addEventListener("input", () => {
         const v = input.value.trim().toUpperCase();
-        if (v && v !== autoKey(st.code)) codes[st.code] = v; else delete codes[st.code];
+        if (v && v !== autoOf) codes[st.code] = v; else delete codes[st.code];
         drawPreview();
       });
       const prints = data.prints.filter((p) => p.set === st.code);
