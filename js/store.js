@@ -6,6 +6,7 @@
 import { sb } from "./supabase.js";
 import { DEFAULT_SETTINGS } from "./config.js";
 import { isShownGame } from "./games.js";
+import { readCards, writeCards } from "./lib/card-cache.js";
 
 export const state = {
   session: null,        // who is signed in (null for visitors)
@@ -98,8 +99,8 @@ export const progressFor = (game) => state.progress.find((p) => p.game === game)
 
 // ── CARDS (a whole game in one request) ───────────────────────
 // Each print arrives as [id, number, variant, set, name, rarity, type, color, image, owned, hidden, upcoming].
-// A copy is kept in this browser, so a game opens instantly; the database is then
-// checked quietly and anything that changed is updated in place.
+// A copy is kept in this browser (lib/card-cache.js), so a game opens instantly; the
+// database is then checked quietly and anything that changed is updated in place.
 const CACHE_VERSION = 2;      // 2: prints also say whether they are upcoming
 const pending = {};
 const editedAt = {};          // printId → when you last changed it here (a check started earlier can't undo it)
@@ -107,7 +108,8 @@ const editedAt = {};          // printId → when you last changed it here (a ch
 export async function loadGame(game, { force = false } = {}) {
   if (state.games[game] && !force) return state.games[game];
   if (!force) {
-    const cached = readCache(game);
+    const cached = await readCache(game);
+    if (state.games[game]) return state.games[game];      // loaded meanwhile by another call
     if (cached) {
       state.games[game] = groupIntoCards(cached.map(toPrint));
       emit();
@@ -166,15 +168,12 @@ function sameCards(a, b) {
   return b.every((p) => ids.has(p.id + "|" + p.number + "|" + p.set));
 }
 
-function readCache(game) {
-  try {
-    const saved = JSON.parse(localStorage.getItem("cards:" + game) || "null");
-    return saved && saved.v === CACHE_VERSION ? saved.rows : null;
-  } catch (_) { return null; }
+async function readCache(game) {
+  const saved = await readCards(game);
+  return saved && saved.v === CACHE_VERSION && Array.isArray(saved.rows) ? saved.rows : null;
 }
 function writeCache(game, rows) {
-  try { localStorage.setItem("cards:" + game, JSON.stringify({ v: CACHE_VERSION, savedAt: Date.now(), rows })); }
-  catch (_) { /* browser storage full or disabled: just skip the copy */ }
+  writeCards(game, { v: CACHE_VERSION, savedAt: Date.now(), rows });     // in the background; never throws
 }
 let cacheTimer = {};
 function saveGameSoon(game) {
