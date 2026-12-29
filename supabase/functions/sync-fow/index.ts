@@ -1,79 +1,99 @@
 // ============================================================
 //  Edge Function: sync-fow — Force of Will TCG (English)
-//  STEP 1 — PROBE ONLY. Changes no cards.
-//  Looks at three candidate sources and writes what each one offers into
-//  Admin → Review (lines starting with "FoW probe"):
-//    • fowtcg.com                 the official site
-//    • fowtcg.it/en/cardsdb       the official Italian distributor's English card database
-//    • forceofwind.online         the community card database
+//  PROBE 2 — changes no cards. Looks deeper at forceofwind.online
+//  (all sets since 2014) and the official fowtcg.com (Duel Cluster onward).
+//  Writes to Admin → Review, lines starting with "FoW probe2".
 // ============================================================
 
 import { sql, UA, serveSync, review } from "../_shared/sync.ts";
 
-const CANDIDATES = [
-  { name: "official", start: "https://www.fowtcg.com/", extra: ["https://www.fowtcg.com/cards", "https://www.fowtcg.com/card_search", "https://www.fowtcg.com/cardlist"] },
-  { name: "fowtcg.it", start: "https://www.fowtcg.it/en/cardsdb", extra: [] },
-  { name: "forceofwind", start: "https://www.forceofwind.online/", extra: ["https://www.forceofwind.online/card/CFC-056", "https://www.forceofwind.online/api/cards",
-                                                                          "https://www.forceofwind.online/api/sets", "https://www.forceofwind.online/sets"] },
-];
 const BROWSER = { ...UA, Accept: "text/html,application/xhtml+xml,application/json;q=0.9", "Accept-Language": "en-US,en;q=0.9" };
-const clip = (s: string, n = 1800) => (s.length > n ? s.slice(0, n) + " …" : s);
-const fetchT = (url: string, init: RequestInit = {}) => fetch(url, { ...init, headers: BROWSER, redirect: "follow", signal: AbortSignal.timeout(20_000) });
+const fetchT = (url: string) => fetch(url, { headers: BROWSER, redirect: "follow", signal: AbortSignal.timeout(25_000) });
+const strip = (h: string) => h.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+  .replace(/<[^>]+>/g, " ").replace(/&#x27;|&#039;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const W = "https://www.forceofwind.online";
+const O = "https://fowtcg.com";
 
 serveSync("fow", (run) => probe(run));
 
 async function probe(run: number) {
   const notes: [string, string, string][] = [];
-  const say = (issue: string, ref: string, detail: unknown) =>
-    notes.push(["FoW probe · " + issue, ref, clip(typeof detail === "string" ? detail : JSON.stringify(detail))]);
+  const say = (issue: string, ref: string, detail: string) => {
+    // long details are split over several lines so nothing is cut off
+    for (let i = 0, part = 1; i < Math.max(detail.length, 1); i += 1800, part++)
+      notes.push(["FoW probe2 · " + issue + (detail.length > 1800 ? ` (${part})` : ""), ref, detail.slice(i, i + 1800)]);
+  };
+  const get = async (url: string) => {
+    const t = Date.now();
+    const r = await fetchT(url);
+    const html = await r.text();
+    say("fetched", url, `HTTP ${r.status} · ${html.length} chars · ${Date.now() - t} ms · final ${r.url}`);
+    return html;
+  };
+  const options = (html: string, name: string) => {
+    const m = html.match(new RegExp(`<select[^>]*name=["']${name}["'][^>]*>([\\s\\S]*?)</select>`, "i"));
+    return m ? [...m[1].matchAll(/<option[^>]*value=["']([^"']*)["'][^>]*>([^<]*)</gi)].map((o) => o[1] + "=" + strip(o[2])) : [];
+  };
+  const inputs = (html: string, name: string) =>
+    [...html.matchAll(new RegExp(`<input[^>]*name=["']${name}["'][^>]*>`, "gi"))].map((m) =>
+      (m[0].match(/value=["']([^"']*)["']/)?.[1] ?? "?") + (m[0].match(/id=["']([^"']*)["']/) ? "" : ""));
+  const labelsFor = (html: string, name: string) =>
+    [...html.matchAll(new RegExp(`<input[^>]*name=["']${name}["'][^>]*value=["']([^"']*)["'][^>]*>\\s*(?:<label[^>]*>)?([^<]{0,60})`, "gi"))]
+      .map((m) => m[1] + "=" + strip(m[2]));
 
-  for (const c of CANDIDATES) {
-    for (const url of [c.start, ...c.extra]) {
-      try {
-        const t = Date.now();
-        const r = await fetchT(url);
-        const text = await r.text();
-        const title = (text.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] ?? "").replace(/\s+/g, " ").trim();
-        say(c.name + " page", r.url, `HTTP ${r.status} · ${r.headers.get("content-type")} · ${text.length} chars · ${Date.now() - t} ms · title: ${title}`);
-        if (!r.ok) continue;
-        if (/json/.test(r.headers.get("content-type") ?? "")) { say(c.name + " JSON start", url, text.slice(0, 1500)); continue; }
-        // links that look like card lists, card pages, sets or data
-        const links = [...new Set([...text.matchAll(/href=["']([^"'#]+)["']/gi)].map((m) => m[1])
-          .filter((h) => /card|search|set|cluster|series|expansion|database|api|json|csv|export|download/i.test(h)))];
-        say(c.name + " interesting links", url, links.slice(0, 60).join("\n") || "(none)");
-        // forms (search pages) with their fields
-        const forms = [...text.matchAll(/<form[^>]*>([\s\S]*?)<\/form>/gi)].map((m) => {
-          const head = m[0].match(/<form[^>]*>/i)?.[0] ?? "";
-          const fields = [...m[1].matchAll(/name=["']([^"']+)["']/gi)].map((x) => x[1]);
-          return head + " fields: " + [...new Set(fields)].join(", ");
-        });
-        if (forms.length) say(c.name + " forms", url, forms.join("\n"));
-        // select lists (e.g. the cluster / set choices) — first options
-        const selects = [...text.matchAll(/<select[^>]*name=["']([^"']+)["'][^>]*>([\s\S]*?)<\/select>/gi)].map((m) =>
-          m[1] + ": " + [...m[2].matchAll(/<option[^>]*value=["']([^"']*)["'][^>]*>([^<]*)</gi)].slice(0, 80).map((o) => o[1] + "=" + o[2].trim()).join(" | "));
-        if (selects.length) say(c.name + " choice lists", url, selects.join("\n"));
-        // scripts: look inside for data addresses
-        const scripts = [...new Set([...text.matchAll(/<script[^>]+src=["']([^"']+)["']/gi)].map((m) => new URL(m[1], r.url).href))];
-        const found = new Set<string>();
-        const scan = (code: string) => {
-          for (const m of code.matchAll(/["'`]((?:https?:\/\/[^"'`\s]*)?\/[A-Za-z0-9_\-\/.]*(?:api|ajax|json|cards?|search|sets?)[A-Za-z0-9_\-\/.?=&]*)["'`]/g)) found.add(m[1]);
-        };
-        scan(text);
-        for (const s of scripts.filter((s) => new URL(s).hostname === new URL(r.url).hostname).slice(0, 10)) {
-          try { scan(await (await fetchT(s)).text()); } catch (_) { /* skip */ }
-        }
-        say(c.name + " data addresses in its code", url, [...found].slice(0, 80).join("\n") || "(none)");
-        // a card page: show the text around the card number
-        const around = text.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").match(/.{0,300}[A-Z]{2,4}-\d{3}.{0,600}/);
-        if (around) say(c.name + " text near a card number", url, around[0]);
-        const imgs = [...new Set([...text.matchAll(/(?:src|data-src)=["']([^"']+\.(?:jpg|jpeg|png|webp))["']/gi)].map((m) => new URL(m[1], r.url).href))];
-        if (imgs.length) say(c.name + " pictures (sample)", url, imgs.slice(0, 8).join("\n"));
-      } catch (e) {
-        say(c.name + " failed", url, String((e as Error)?.message ?? e));
-      }
+  try {
+    // ---------- forceofwind: every choice list on the advanced search ----------
+    const home = await get(W + "/");
+    for (const f of ["sets", "rarity", "format", "alternative", "sort_by", "card_type", "pick_period"]) {
+      const o = options(home, f);
+      const l = o.length ? o : labelsFor(home, f);
+      say("forceofwind choices · " + f, W, (l.length + " values: ") + l.join(" | "));
     }
+    say("forceofwind raw 'alternative' field", W, (home.match(/[\s\S]{0,400}name=["']alternative["'][\s\S]{0,800}/i)?.[0] ?? "(not found)").replace(/\s+/g, " "));
+
+    // ---------- forceofwind: one set's search result ----------
+    for (const url of [W + "/search?sets=CFC&form_type=advanced-form", W + "/search/?sets=CFC&form_type=advanced-form&page=2",
+                       W + "/search?sets=MPR&form_type=advanced-form"]) {
+      const h = await get(url);
+      const cards = [...new Set([...h.matchAll(/href=["']\/card\/([^"'\/]+)\/?["']/g)].map((m) => m[1]))];
+      say("search result card links", url, cards.length + " cards: " + cards.join(" "));
+      const pages = [...new Set([...h.matchAll(/href=["']([^"']*page=\d+[^"']*)["']/g)].map((m) => m[1]))];
+      say("search result paging links", url, pages.join("\n") || "(none)");
+      const imgs = [...new Set([...h.matchAll(/(?:src|data-src)=["']([^"']*media\/cards[^"']*)["']/g)].map((m) => m[1]))];
+      say("search result pictures", url, imgs.slice(0, 15).join("\n") || "(none)");
+      const firstCard = h.indexOf("/card/");
+      say("search result html around first card", url, firstCard < 0 ? "(none)" : h.slice(Math.max(0, firstCard - 600), firstCard + 900).replace(/\s+/g, " "));
+    }
+
+    // ---------- forceofwind: individual card pages (normal, promo-ish, old, new, special codes) ----------
+    for (const id of ["TMS-064", "WL005", "RL1701-2", "NEV-020", "NEV-006", "CMF-001", "TTW-001", "PR2014-001", "SDV1-001"]) {
+      const url = `${W}/card/${id}/`;
+      const h = await get(url);
+      const body = strip(h);
+      const i = body.indexOf("Name:");
+      say("card page · " + id, url, i < 0 ? body.slice(0, 600) : body.slice(i, i + 1100));
+      const imgs = [...new Set([...h.matchAll(/["']([^"']*media\/cards[^"']*)["']/g)].map((m) => m[1]))];
+      say("card pictures · " + id, url, imgs.join("\n") || "(none)");
+      const links = [...new Set([...h.matchAll(/href=["'](\/card\/[^"']+)["']/g)].map((m) => m[1]))];
+      say("card links on page · " + id, url, links.join(" "));
+    }
+
+    // ---------- official: one card page + one product's list ----------
+    const oc = await get(O + "/card/3737");
+    say("official card page text", O + "/card/3737", strip(oc).slice(0, 1800));
+    say("official card page pictures", O + "/card/3737",
+      [...new Set([...oc.matchAll(/["']([^"']*\.(?:png|jpg|jpeg|webp))["']/gi)].map((m) => m[1]))].filter((s) => !/common|nav_|tab_btn|logo|arrow/.test(s)).join("\n"));
+    const op = await get(O + "/card_search?product_id=54");
+    const ids = [...new Set([...op.matchAll(/href=["']https:\/\/fowtcg\.com\/card\/(\d+)["']/g)].map((m) => m[1]))];
+    say("official product 54 (NEV) list", O, ids.length + " card links; pages: " +
+      [...new Set([...op.matchAll(/card_search\?[^"']*page=(\d+)/g)].map((m) => m[1]))].join(","));
+    say("official product 54 text", O, strip(op).replace(/^[\s\S]*?SEARCH RESULTS/, "").slice(0, 1800));
+    say("official product 54 pictures", O,
+      [...new Set([...op.matchAll(/["']([^"']*(?:storage|media)[^"']*\.(?:png|jpg|jpeg|webp))["']/gi)].map((m) => m[1]))].slice(0, 20).join("\n"));
+  } catch (e) {
+    say("failed", "", String((e as Error)?.message ?? e));
   }
   await review(run, "fow", notes);
-  await sql`select fail_sync(${run}, ${"Probe only — no cards changed. See Admin → Review (lines starting with FoW probe)."})`;
-  console.log(`✓ fow probe #${run}: ${notes.length} lines`);
+  await sql`select fail_sync(${run}, ${"Probe 2 only — no cards changed. See Admin → Review (FoW probe2)."})`;
+  console.log(`✓ fow probe2 #${run}: ${notes.length} lines`);
 }
