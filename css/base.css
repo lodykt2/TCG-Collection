@@ -164,6 +164,8 @@ p.empty { padding: 40px; text-align: center; color: var(--muted); }
 .drawer-head { display: flex; justify-content: space-between; gap: 12px; }
 .drawer-title { margin: 2px 0 0; font-family: var(--display); font-size: 26px; font-weight: 700; }
 .drawer-img { width: 100%; }
+.drawer-flip { display: flex; flex-direction: column; gap: 8px; }
+.flip-btn { align-self: center; }
 .badge { padding: 4px 10px; border-radius: 99px; background: var(--hover); font-size: 12px; font-weight: 600; }
 .badge-ok { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .print-list { display: flex; flex-direction: column; gap: 8px; }

@@ -23,3 +23,11 @@ export function cardImage(print, { className = "card-img", alt = "" } = {}) {
   box.append(img);
   return box;
 }
+
+/** Double-sided cards (Force of Will rulers: type "Ruler ⇄ J-Ruler") have a back picture:
+ *  the same link with "<card number>J" as the file name ("CFC-015.jpg" → "CFC-015J.jpg"). */
+export const hasBack = (print) => !!print && !!print.image && String(print.type || "").includes("⇄");
+export function backOf(print) {
+  const m = String(print.image).match(/^(.*\/)[^\/?#]+(\.[a-z]+)([?#].*)?$/i);
+  return { ...print, image: m ? m[1] + encodeURIComponent(print.number + "J") + m[2] + (m[3] || "") : print.image };
+}

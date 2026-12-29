@@ -4,7 +4,7 @@
 //  visitors see what's owned but can't change it.
 // ============================================================
 import { h, toast } from "../ui.js";
-import { cardImage } from "../images.js";
+import { cardImage, hasBack, backOf } from "../images.js";
 import { sortPrints, basePrint } from "../cards.js";
 import { state, setOwned } from "../store.js";
 import { explain } from "../supabase.js";
@@ -12,12 +12,14 @@ import { explain } from "../supabase.js";
 export function createDrawer(game) {
   let card = null;
   let preview = null;            // the print shown large
+  let flipped = false;           // double-sided cards: showing the back
   const panel = h("aside", { class: "drawer", "aria-label": "Card details", hidden: true });
   panel.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
 
   function open(c) {
     card = c;
     preview = c.ownedPrint || basePrint(c);
+    flipped = false;
     panel.hidden = false;
     draw();
     const btn = panel.querySelector(".drawer-close");
@@ -37,7 +39,12 @@ export function createDrawer(game) {
           h("div", { class: "mono muted" }, [card.number, card.rarity, preview.color, preview.type].filter(Boolean).join(" · ")),
           h("h2", { class: "drawer-title" }, card.name)),
         h("button", { class: "btn btn-icon drawer-close", "aria-label": "Close", onClick: close }, "✕")),
-      cardImage(preview, { className: "drawer-img", alt: card.name + " · " + preview.variant }),
+      hasBack(preview)
+        ? h("div", { class: "drawer-flip" },
+            cardImage(flipped ? backOf(preview) : preview, { className: "drawer-img", alt: card.name + " · " + preview.variant + (flipped ? " · back" : "") }),
+            h("button", { class: "btn flip-btn", "aria-pressed": String(flipped), title: "Switch sides",
+                          onClick: () => { flipped = !flipped; draw(); } }, flipped ? "⇄ Show front" : "⇄ Flip to J-ruler"))
+        : cardImage(preview, { className: "drawer-img", alt: card.name + " · " + preview.variant }),
       h("div", { class: "row" },
         h("span", { class: "eyebrow" }, "Prints"),
         h("span", { class: "spacer" }),
@@ -58,7 +65,7 @@ export function createDrawer(game) {
       finally { box.disabled = !state.isAdmin; }
     });
     return h("div", { class: "print-row" + (p === preview ? " previewing" : "") + (p.hidden || p.upcoming ? " is-hidden" : "") },
-      h("button", { class: "print-thumb", "aria-label": "Show " + p.variant, onClick: () => { preview = p; draw(); } },
+      h("button", { class: "print-thumb", "aria-label": "Show " + p.variant, onClick: () => { preview = p; flipped = false; draw(); } },
         cardImage(p, { className: "thumb-img" })),
       h("span", { class: "print-text" },
         h("span", { class: "print-label" }, p.variant, p.hidden ? h("span", { class: "muted" }, " · hidden") : p.upcoming && h("span", { class: "muted" }, " · upcoming")),
