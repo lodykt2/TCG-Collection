@@ -227,7 +227,15 @@ async function readSet(run: number, hint: SetHint) {
   const set = hint.code;
   const ids: string[] = [];
   for (let p = 1; p <= 60; p++) {
-    const html = await page(`${SITE}/search/?sets=${encodeURIComponent(set)}&form_type=advanced-form&page=${p}`);
+    const url = `${SITE}/search/?sets=${encodeURIComponent(set)}&form_type=advanced-form&page=${p}`;
+    let html: string | null;
+    if (p === 1) html = await page(url);
+    else {
+      // past the last page Force of Wind answers with an error (HTTP 500/404) instead of an empty list: that means "the end"
+      const r = await fetchT(url).catch(() => null);
+      if (!r || !r.ok) break;
+      html = await r.text();
+    }
     const found = html ? searchIds(html) : [];
     const fresh = found.filter((id) => !ids.includes(id));
     ids.push(...fresh);
