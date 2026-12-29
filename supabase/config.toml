@@ -16,3 +16,5 @@ verify_jwt = false
 verify_jwt = false
 [functions.sync-pokemon]
 verify_jwt = false
+[functions.sync-fow]
+verify_jwt = false
