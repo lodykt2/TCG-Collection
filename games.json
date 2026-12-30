@@ -1,8 +1,9 @@
 [
 {"id":"digimon","name":"Digimon","sort_order":1,"rarity_pattern":"^(C|U|R|SR|SEC|UR|P)$","visible":true,"color":"#60a5fa","schedule_note":"Mondays 06:00 (recent sets) · 1st of the month 07:00 (full)","set_grouping":"code","icon":"","icon_url":""},
-{"id":"fftcg","name":"Final Fantasy","sort_order":5,"rarity_pattern":"^(C|R|H|L|S|B|PR)?$","visible":true,"color":"#c084fc","schedule_note":"Fridays 06:00","set_grouping":"code","icon":"","icon_url":""},
+{"id":"fftcg","name":"Final Fantasy","sort_order":5,"rarity_pattern":"^(C|R|H|L|S|B|PR)?$","visible":true,"color":"#ff80ff","schedule_note":"Fridays 06:00","set_grouping":"code","icon":"flower","icon_url":""},
+{"id":"fow","name":"Force of Will","sort_order":7,"rarity_pattern":"^(C|U|R|SR|XR|T|MR|RR|JR|JR\\*|N|SEC|AR|JAR|SRR|PR)?$","visible":true,"color":"#ff0000","schedule_note":"Sundays 06:00 · full check on the 3rd","set_grouping":"series","icon":"moon","icon_url":""},
 {"id":"gundam","name":"Gundam","sort_order":2,"rarity_pattern":"^(LK)?(C|U|R|LR|P)\\+{0,2}$","visible":true,"color":"#22d3ee","schedule_note":"Tuesdays 06:00","set_grouping":"code","icon":"","icon_url":""},
 {"id":"palworld","name":"Palworld","sort_order":3,"rarity_pattern":"^(C|U|R|RR|TD|TDR|PR|S|SR|OSR|SP|SSP|SSS|TSR|TSP|SEC)$","visible":true,"color":"#aed581","schedule_note":"Wednesdays 06:00","set_grouping":"code","icon":"","icon_url":""},
-{"id":"pokemon","name":"Pokémon","sort_order":6,"rarity_pattern":".*","visible":true,"color":"#facc15","schedule_note":"Saturdays 06:00 (recent sets) · 2nd of the month 07:00 (everything)","set_grouping":"series","icon":"","icon_url":""},
+{"id":"pokemon","name":"Pokémon","sort_order":6,"rarity_pattern":".*","visible":false,"color":"#facc15","schedule_note":"Saturdays 06:00 (recent sets) · 2nd of the month 07:00 (everything)","set_grouping":"series","icon":"paw","icon_url":""},
 {"id":"riftbound","name":"Riftbound","sort_order":4,"rarity_pattern":"^(C|U|R|E|S|P)$","visible":true,"color":"#8000ff","schedule_note":"Thursdays 06:00","set_grouping":"code","icon":"","icon_url":""}
 ]
