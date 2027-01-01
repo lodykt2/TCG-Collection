@@ -2047,5 +2047,7 @@
 {"id":2092,"at":"2026-12-29T13:29:48.803875+00:00","game":"fow","action":"New Set","card_id":"","set_code":"VS01","details":"Faria, the Sacred Queen and Melgis, the Flame King","source":""},
 {"id":2093,"at":"2026-12-29T13:29:48.803875+00:00","game":"fow","action":"New Set","card_id":"","set_code":"WOM","details":"Winds of the Ominous Moon","source":""},
 {"id":2094,"at":"2026-12-29T13:29:48.803875+00:00","game":"fow","action":"Baseline","card_id":"","set_code":"","details":"Baseline: 7385 cards","source":"Sync #67"},
-{"id":2095,"at":"2026-12-30T06:00:11.836302+00:00","game":"palworld","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #68"}
+{"id":2095,"at":"2026-12-30T06:00:11.836302+00:00","game":"palworld","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #68"},
+{"id":2096,"at":"2027-01-01T06:00:13.117917+00:00","game":"fftcg","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #70"},
+{"id":2097,"at":"2027-01-01T07:00:49.126741+00:00","game":"digimon","action":"Sync","card_id":"","set_code":"","details":"0 new cards, 0 new alt arts, 0 changes waiting (full sync)","source":"Sync #71"}
 ]
